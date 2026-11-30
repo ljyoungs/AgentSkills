@@ -11,6 +11,8 @@
 | 社媒运营 | [抖音智能引流助手](skills/social-media/douyin-traffic-psy/) | 评论筛选、关键词匹配和半自动回复 | WorkBuddy、Chrome、Chrome DevTools MCP；详见技能页 |
 | 求职工具 | [BOSS 直聘简历同步](skills/job-search/boss-resume-sync/) | 对照定稿、增量更新在线简历、回读核验 | 在线操作需要已登录的 BOSS 页面和浏览器控制能力 |
 
+| 智能体工程 | [智能体技能测评器](skills/agent-engineering/agent-skill-evaluator/) | 结构化提取 Skill 的业务验收与对照实验 | Python 离线自检；真实运行需要独立 Linux 执行环境 |
+
 机器可读索引见 [catalog.json](catalog.json)。
 
 ## 一句话安装
