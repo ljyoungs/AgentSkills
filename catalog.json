@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/ljyoungs/AgentSkills",
-  "updated": "2026-11-10",
+  "updated": "2026-11-30",
   "categories": [
     {
       "id": "content-creation",
@@ -17,6 +17,11 @@
       "id": "job-search",
       "label": "求职工具",
       "description": "简历准备、招聘平台同步和面试准备"
+    },
+    {
+      "id": "business",
+      "label": "商业情报",
+      "description": "副业机会、商业案例及多源情报检索"
     }
   ],
   "skills": [
@@ -88,6 +93,23 @@
         "在线操作需要已登录的 BOSS 直聘页面和可用的浏览器控制能力"
       ],
       "validation_scope": "目录、引用与技能格式检查；基于合成简历和模拟表单快照的流程演练，无新增真实账号写入测试"
+    },
+    {
+      "id": "sidehustle-radar",
+      "name": "副业雷达",
+      "activation_name": "sidehustle-radar",
+      "category": "business",
+      "path": "skills/business/sidehustle-radar",
+      "version": "0.1.0",
+      "description": "从统一后台检索多源副业情报、查看会员资源、提交评价",
+      "license": "MIT",
+      "distribution": "standalone",
+      "requirements": [
+        "Python 3.11+",
+        "可访问的副业雷达 API",
+        "会员内容需要有效的用户令牌"
+      ],
+      "validation_scope": "7项本地合成数据测试通过并核对代码blob；尚未联调真实数据源、LLM、PostgreSQL、支付或跨平台安装"
     }
   ]
 }

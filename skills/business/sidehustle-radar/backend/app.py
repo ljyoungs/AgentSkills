@@ -1,0 +1,365 @@
+"""Radar core: reviewed imports, server-side access control and feedback."""
+import hashlib
+import hmac
+import os
+import secrets
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, HttpUrl, model_validator
+from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, create_engine, func, or_, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.pool import StaticPool
+
+class Base(DeclarativeBase):
+    pass
+
+class Source(Base):
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), unique=True)
+    public_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    allow_preview: Mapped[bool] = mapped_column(Boolean, default=False)
+    allow_member: Mapped[bool] = mapped_column(Boolean, default=False)
+    rights_note: Mapped[str] = mapped_column(Text, default="")
+
+class Item(Base):
+    __tablename__ = "intelligence"
+    __table_args__ = (UniqueConstraint("source_id", "external_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"))
+    external_id: Mapped[str] = mapped_column(String(500))
+    title: Mapped[str] = mapped_column(String(300))
+    summary: Mapped[str] = mapped_column(Text)
+    content: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(30))
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    resources: Mapped[list] = mapped_column(JSON, default=list)
+    has_tutorial: Mapped[bool] = mapped_column(Boolean, default=False)
+    published_at: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), index=True)
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    member_until: Mapped[int] = mapped_column(Integer, default=0)
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+    __table_args__ = (UniqueConstraint("item_id", "user_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("intelligence.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    rating: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str] = mapped_column(Text)
+    experience: Mapped[str] = mapped_column(String(30))
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+
+class SourceInput(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    public_url: HttpUrl | None = None
+    allow_preview: bool = False
+    allow_member: bool = False
+    rights_note: str = Field(default="", max_length=4000)
+
+    @model_validator(mode="after")
+    def rights(self):
+        if (self.allow_preview or self.allow_member) and not self.rights_note.strip():
+            raise ValueError("Record the verified usage rights first")
+        return self
+
+class ResourceInput(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    url: HttpUrl | None = None
+    file: str | None = Field(default=None, max_length=500)
+    deliverable: bool = False
+
+    @model_validator(mode="after")
+    def target(self):
+        if bool(self.url) == bool(self.file):
+            raise ValueError("Exactly one resource target is required")
+        if self.url and (self.url.scheme != "https" or self.url.username or self.url.password):
+            raise ValueError("Use an HTTPS link without credentials")
+        return self
+
+class ItemInput(BaseModel):
+    source_id: int
+    external_id: str = Field(min_length=1, max_length=500)
+    title: str = Field(min_length=1, max_length=300)
+    summary: str = Field(min_length=1, max_length=2000)
+    content: str = Field(default="", max_length=300000)
+    category: str = Field(default="未分类", max_length=100)
+    kind: Literal["project", "case", "signal"] = "signal"
+    tags: list[str] = Field(default_factory=list, max_length=30)
+    resources: list[ResourceInput] = Field(default_factory=list, max_length=100)
+    has_tutorial: bool = False
+    published_at: int = Field(ge=0, le=2147483647)
+
+class FeedbackInput(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=2000)
+    experience: Literal["read", "tutorial", "tried"] = "read"
+
+class MembershipInput(BaseModel):
+    member_until: int = Field(ge=0, le=2147483647)
+
+class ReviewInput(BaseModel):
+    approved: bool
+
+class StatusInput(BaseModel):
+    status: Literal["draft", "published", "withdrawn"]
+
+def digest(s: str) -> str:
+    return hashlib.sha256(s.encode()).hexdigest()
+
+def create_app(database_url=None, admin_token=None, resource_dir=None):
+    url = database_url or os.environ.get("RADAR_DATABASE_URL", "sqlite:///./radar.db")
+    secret = admin_token if admin_token is not None else os.environ.get("RADAR_ADMIN_TOKEN", "")
+    root = Path(resource_dir or os.environ.get("RADAR_RESOURCE_DIR", "./resources")).resolve()
+    opts = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
+    if url in ("sqlite://", "sqlite:///:memory:"):
+        opts["poolclass"] = StaticPool
+    engine = create_engine(url, **opts)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        Base.metadata.create_all(engine)
+        yield
+        engine.dispose()
+
+    app = FastAPI(title="SideHustle Radar", version="0.1.0", lifespan=lifespan)
+
+    def db():
+        with Session(engine) as s:
+            yield s
+
+    def bearer(authorization):
+        if not authorization or not authorization.startswith("Bearer "):
+            return ""
+        return authorization[7:]
+
+    def admin(authorization: str | None = Header(None)):
+        if len(secret) < 24 or not hmac.compare_digest(bearer(authorization).encode(), secret.encode()):
+            raise HTTPException(401, "Admin authentication required")
+
+    def user(authorization: str | None = Header(None), s: Session = Depends(db)):
+        if authorization is None:
+            return None
+        token = bearer(authorization)
+        u = s.scalar(select(User).where(User.token_hash == digest(token))) if token else None
+        if u is None:
+            raise HTTPException(401, "Invalid user token")
+        return u
+
+    def member(u):
+        if not u or u.member_until <= time.time():
+            raise HTTPException(403, "Active membership required")
+
+    def visible(s, item_id):
+        row = s.execute(select(Item, Source).join(Source, Item.source_id == Source.id).where(
+            Item.id == item_id, Item.status == "published", Source.allow_preview.is_(True))).first()
+        if row is None:
+            raise HTTPException(404, "Intelligence not found")
+        return row[0], row[1]
+
+    def eligible_resources(item, source):
+        return [(i, r) for i, r in enumerate(item.resources) if source.allow_member and r.get("deliverable")]
+
+    def preview(s, item, source):
+        score, count = s.execute(select(func.avg(Feedback.rating), func.count(Feedback.id)).where(
+            Feedback.item_id == item.id, Feedback.approved.is_(True))).one()
+        return {"id": item.id, "title": item.title, "summary": item.summary, "category": item.category,
+                "kind": item.kind, "tags": item.tags, "published_at": item.published_at,
+                "source": source.name, "source_url": source.public_url,
+                "has_tutorial": bool(source.allow_member and item.has_tutorial and item.content),
+                "has_full_content": bool(source.allow_member and item.content),
+                "resource_count": len(eligible_resources(item, source)),
+                "score": round(float(score), 2) if count else None, "rating_count": count}
+
+    @app.get("/health")
+    def health(s: Session = Depends(db)):
+        s.execute(select(1))
+        return {"status": "ok"}
+
+    @app.put("/admin/sources", dependencies=[Depends(admin)])
+    def save_source(data: SourceInput, s: Session = Depends(db)):
+        source = s.scalar(select(Source).where(Source.name == data.name)) or Source(name=data.name)
+        for k, v in data.model_dump(mode="json").items():
+            setattr(source, k, v)
+        s.add(source); s.commit(); s.refresh(source)
+        return {"id": source.id}
+
+    @app.get("/admin/sources", dependencies=[Depends(admin)])
+    def sources(s: Session = Depends(db)):
+        return [{"id": x.id, "name": x.name, "allow_preview": x.allow_preview, "allow_member": x.allow_member,
+                 "public_url": x.public_url, "rights_note": x.rights_note} for x in s.scalars(select(Source))]
+
+    @app.put("/admin/intelligence", dependencies=[Depends(admin)])
+    def import_item(data: ItemInput, s: Session = Depends(db)):
+        if s.get(Source, data.source_id) is None:
+            raise HTTPException(404, "Unknown source")
+        item = s.scalar(select(Item).where(Item.source_id == data.source_id, Item.external_id == data.external_id))
+        vals = data.model_dump(mode="json")
+        fp = digest(" ".join((data.content or data.title + " " + data.summary).split()).casefold())
+        if item is None:
+            item = Item(**vals, status="draft", fingerprint=fp)
+        else:
+            if all(getattr(item, k) == v for k, v in vals.items()):
+                return {"id": item.id, "status": item.status, "unchanged": True, "duplicate_ids": []}
+            for k, v in vals.items():
+                setattr(item, k, v)
+            item.status = "draft"; item.fingerprint = fp
+        s.add(item); s.flush()
+        duplicates = list(s.scalars(select(Item.id).where(Item.fingerprint == fp, Item.id != item.id).limit(20)))
+        s.commit(); s.refresh(item)
+        return {"id": item.id, "status": item.status, "duplicate_ids": duplicates, "unchanged": False}
+
+    @app.get("/admin/intelligence", dependencies=[Depends(admin)])
+    def admin_items(s: Session = Depends(db), limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+        return [{"id": x.id, "title": x.title, "status": x.status, "source_id": x.source_id} for x in
+                s.scalars(select(Item).order_by(Item.id.desc()).offset(offset).limit(limit))]
+
+    @app.get("/admin/intelligence/{item_id}", dependencies=[Depends(admin)])
+    def admin_item(item_id: int, s: Session = Depends(db)):
+        x = s.get(Item, item_id)
+        if not x:
+            raise HTTPException(404, "Unknown item")
+        return {c.name: getattr(x, c.name) for c in Item.__table__.columns}
+
+    @app.put("/admin/intelligence/{item_id}/status", dependencies=[Depends(admin)])
+    def set_status(item_id: int, data: StatusInput, s: Session = Depends(db)):
+        item = s.get(Item, item_id)
+        if not item:
+            raise HTTPException(404, "Unknown item")
+        if data.status == "published" and not s.get(Source, item.source_id).allow_preview:
+            raise HTTPException(409, "Source preview rights not approved")
+        item.status = data.status; s.commit()
+        return {"status": data.status}
+
+    @app.post("/admin/users", dependencies=[Depends(admin)], status_code=201)
+    def create_user(s: Session = Depends(db)):
+        token = secrets.token_urlsafe(32)
+        u = User(token_hash=digest(token), member_until=0)
+        s.add(u); s.commit(); s.refresh(u)
+        return {"id": u.id, "token": token}
+
+    @app.put("/admin/users/{user_id}/membership", dependencies=[Depends(admin)])
+    def set_member(user_id: int, data: MembershipInput, s: Session = Depends(db)):
+        u = s.get(User, user_id)
+        if not u:
+            raise HTTPException(404, "Unknown user")
+        u.member_until = data.member_until; s.commit()
+        return {"id": user_id, "member_until": data.member_until, "grant_type": "manual"}
+
+    @app.get("/membership")
+    def membership(u=Depends(user)):
+        return {"authenticated": bool(u), "active": bool(u and u.member_until > time.time()),
+                "member_until": u.member_until if u else None, "payment_available": False}
+
+    @app.get("/intelligence")
+    def search(q: str = Query("", max_length=200), category: str | None = None,
+               kind: Literal["project", "case", "signal"] | None = None,
+               sort: Literal["latest", "score"] = "latest", limit: int = Query(20, ge=1, le=100),
+               offset: int = Query(0, ge=0), s: Session = Depends(db), u=Depends(user)):
+        stmt = select(Item, Source).join(Source, Item.source_id == Source.id).where(
+            Item.status == "published", Source.allow_preview.is_(True))
+        if q:
+            stmt = stmt.where(or_(func.lower(Item.title).contains(q.lower(), autoescape=True),
+                                  func.lower(Item.summary).contains(q.lower(), autoescape=True)))
+        if category:
+            stmt = stmt.where(Item.category == category)
+        if kind:
+            stmt = stmt.where(Item.kind == kind)
+        if sort == "score":
+            rating = select(func.avg(Feedback.rating)).where(Feedback.item_id == Item.id,
+                        Feedback.approved.is_(True)).correlate(Item).scalar_subquery()
+            stmt = stmt.order_by(func.coalesce(rating, 0).desc())
+        stmt = stmt.order_by(Item.published_at.desc(), Item.id.desc())
+        return {"items": [preview(s, i, src) for i, src in s.execute(stmt.offset(offset).limit(limit))],
+                "limit": limit, "offset": offset}
+
+    @app.get("/intelligence/{item_id}")
+    def detail(item_id: int, s: Session = Depends(db), u=Depends(user)):
+        return preview(s, *visible(s, item_id))
+
+    @app.get("/intelligence/{item_id}/content")
+    def full(item_id: int, s: Session = Depends(db), u=Depends(user)):
+        member(u)
+        i, src = visible(s, item_id)
+        if not src.allow_member or not i.content:
+            raise HTTPException(404, "No deliverable content")
+        return {"id": i.id, "content": i.content, "has_tutorial": i.has_tutorial}
+
+    @app.get("/intelligence/{item_id}/resources")
+    def resources(item_id: int, s: Session = Depends(db), u=Depends(user)):
+        member(u)
+        i, src = visible(s, item_id)
+        return [{"name": r["name"], "url": r["url"]} if r.get("url") else
+                {"name": r["name"], "download_path": f"/intelligence/{i.id}/resources/{idx}/download"}
+                for idx, r in eligible_resources(i, src)]
+
+    @app.get("/intelligence/{item_id}/resources/{index}/download")
+    def download(item_id: int, index: int, s: Session = Depends(db), u=Depends(user)):
+        member(u)
+        i, src = visible(s, item_id)
+        r = dict(eligible_resources(i, src)).get(index)
+        if not r or not r.get("file"):
+            raise HTTPException(404, "Resource unavailable")
+        rel = Path(r["file"])
+        path = (root / rel).resolve()
+        if rel.is_absolute() or not path.is_relative_to(root) or not path.is_file():
+            raise HTTPException(404, "Resource unavailable")
+        return FileResponse(path, filename=path.name, media_type="application/octet-stream",
+                            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+    @app.put("/intelligence/{item_id}/feedback")
+    def submit(item_id: int, data: FeedbackInput, s: Session = Depends(db), u=Depends(user)):
+        if not u:
+            raise HTTPException(401, "Authentication required")
+        visible(s, item_id)
+        f = s.scalar(select(Feedback).where(Feedback.item_id == item_id, Feedback.user_id == u.id))
+        if f is None:
+            f = Feedback(item_id=item_id, user_id=u.id)
+        for k, v in data.model_dump().items():
+            setattr(f, k, v)
+        f.approved = False
+        s.add(f); s.commit(); s.refresh(f)
+        return {"id": f.id, "status": "pending_review"}
+
+    @app.get("/intelligence/{item_id}/feedback")
+    def comments(item_id: int, s: Session = Depends(db), u=Depends(user)):
+        visible(s, item_id)
+        return [{"rating": f.rating, "comment": f.comment, "experience": f.experience} for f in
+                s.scalars(select(Feedback).where(Feedback.item_id == item_id, Feedback.approved.is_(True))
+                          .order_by(Feedback.id.desc()).limit(100))]
+
+    @app.get("/admin/feedback", dependencies=[Depends(admin)])
+    def review_queue(s: Session = Depends(db)):
+        return [{"id": f.id, "item_id": f.item_id, "rating": f.rating, "comment": f.comment,
+                 "experience": f.experience, "approved": f.approved} for f in
+                s.scalars(select(Feedback).where(Feedback.approved.is_(False)).limit(100))]
+
+    @app.put("/admin/feedback/{feedback_id}", dependencies=[Depends(admin)])
+    def moderate(feedback_id: int, data: ReviewInput, s: Session = Depends(db)):
+        f = s.get(Feedback, feedback_id)
+        if not f:
+            raise HTTPException(404, "Unknown feedback")
+        f.approved = data.approved; s.commit()
+        return {"approved": data.approved}
+
+    @app.middleware("http")
+    async def no_cache(request, call_next):
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    return app
+
+app = create_app()

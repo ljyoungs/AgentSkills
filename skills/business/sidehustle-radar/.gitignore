@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.local
+*.db
+*.db-*
+resources/
+outputs/
+outputs-*.json

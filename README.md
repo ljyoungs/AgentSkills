@@ -10,6 +10,7 @@
 | 内容创作 | [照片一键节奏视频](skills/content-creation/photo-beat-video/) | 用照片和固定配乐制作节奏视频 | Python、FFmpeg；生成造型和人物动态还需要相应工具及额度 |
 | 社媒运营 | [抖音智能引流助手](skills/social-media/douyin-traffic-psy/) | 评论筛选、关键词匹配和半自动回复 | WorkBuddy、Chrome、Chrome DevTools MCP；详见技能页 |
 | 求职工具 | [BOSS 直聘简历同步](skills/job-search/boss-resume-sync/) | 对照定稿、增量更新在线简历、回读核验 | 在线操作需要已登录的 BOSS 页面和浏览器控制能力 |
+| 商业情报 | [副业雷达](skills/business/sidehustle-radar/) | 多源副业机会检索、会员资源、评价 | Python、可访问的副业雷达后台；详见技能页 |
 
 机器可读索引见 [catalog.json](catalog.json)。
 
@@ -23,7 +24,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| [`skills/`](skills/) | 正式技能包。分为内容创作 `content-creation/`、社媒运营 `social-media/`、求职工具 `job-search/`。包内 `README.md` 面向使用者，`SKILL.md` 定义智能体工作流。 |
+| [`skills/`](skills/) | 正式技能包。分为内容创作 `content-creation/`、社媒运营 `social-media/`、求职工具 `job-search/`、商业情报 `business/`。包内 `README.md` 面向使用者，`SKILL.md` 定义智能体工作流。 |
 | [`scripts/`](scripts/) | 仓库目录与链接的校验脚本。 |
 | [`tests/`](tests/) | 仓库校验和技能组件的回归测试。 |
 
