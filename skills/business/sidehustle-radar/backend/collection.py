@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, HttpUrl, model_validator
 from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from backend.app import Base, Source, ItemInput
+from backend.app import Base, Source, Item, ItemInput
 
 LEASE_SECONDS = 3600
 
@@ -185,7 +185,15 @@ def register_collection(app, db, admin, store_item):
             return {"unchanged": True}
         # Preserve the last observed raw input. A successful re-fetch of identical
         # input never overwrites manually edited or published intelligence.
-        result = store_item(data.processed, s)
+        existing = s.scalar(select(Item).where(Item.source_id == data.raw.source_id, Item.external_id == data.raw.external_id))
+        candidate = data.processed
+        if existing:
+            # RSS contains previews, not full tutorials. A changed feed must not erase
+            # an operator\'s existing full content or attached resources.
+            candidate = ItemInput.model_validate({**candidate.model_dump(mode="json"),
+                                                 "content": existing.content, "resources": existing.resources,
+                                                 "has_tutorial": existing.has_tutorial, "kind": existing.kind})
+        result = store_item(candidate, s)
         if not entry:
             entry = FeedEntry(job_id=job.id, external_id=data.raw.external_id, fingerprint=fp, raw=raw)
         else:

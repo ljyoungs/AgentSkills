@@ -45,6 +45,26 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(self.c.get("/intelligence/"+str(item["id"]),headers={"Authorization":""}).status_code,401)
         self.assertEqual(self.c.get("/ops").status_code,200)
 
+    def test_changed_feed_preserves_complete_content(self):
+        self.assertEqual(run_one(self.c,fetch=lambda url: RSS)["status"],"success")
+        item=self.c.get("/admin/intelligence").json()[0]
+        path="/admin/intelligence/"+str(item["id"])
+        data=self.c.get(path).json()
+        for key in ("id","status","fingerprint"):
+            data.pop(key)
+        data.update(content="Existing authorized fixture",has_tutorial=True,kind="project",
+                    resources=[{"name":"sample","url":"https://example.com/file","deliverable":False}])
+        self.assertEqual(self.c.put("/admin/intelligence",json=data).status_code,200)
+        self.assertEqual(self.c.put(path+"/status",json={"status":"published"}).status_code,200)
+        self.assertEqual(self.c.put("/admin/collection/jobs",json=self.job).status_code,200)
+        self.assertEqual(run_one(self.c,fetch=lambda url: RSS.replace(b"Preview",b"Changed preview"))["status"],"success")
+        updated=self.c.get(path).json()
+        self.assertEqual(updated["status"],"draft")
+        self.assertEqual(updated["content"],"Existing authorized fixture")
+        self.assertTrue(updated["has_tutorial"])
+        self.assertEqual(updated["resources"][0]["name"],"sample")
+        self.assertEqual(updated["kind"],"project")
+
     def test_lease_and_failure(self):
         claim=self.c.post("/admin/collection/claim").json()
         self.assertIsNotNone(claim["job"])

@@ -41,3 +41,7 @@ description: 通过副业雷达后台检索副业项目、商业案例、机会�
 ## MCP 接入（可选）
 
 当前版本额外提供 scripts/radar_mcp.py 的本地 stdio MCP 工具。若宿主已配置该 MCP，可调用 search_intelligence、get_categories、get_intelligence、get_full_content、get_resources、get_membership、get_comments、submit_feedback；否则使用上述 CLI。MCP 仅接受用户令牌，不使用管理员权限。提交反馈必须经过用户明确确认。会员资源只有服务端核验后才返回；文件下载仍使用 CLI 并确认输出路径。source_url_kind 为 item 时是原始条目链接，为 source_homepage 时只表示来源主页。不得把主页说成原文。不支持远程共享 MCP 或自动购买；兼容性以真实客户端联调为准。
+
+## V0.3 运营端说明
+
+用户端仍只使用 Skill；不要访问 /ops 或调用 /admin 接口。支持按标题、简介、分类、标签关键词搜索，分类精确筛选。对已批准评论的评分只用于参考价值，不代表收益或成功率。若会员未开通，明确当前版本需要运营者开通测试权益，不能声称已实现真实支付。

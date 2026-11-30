@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, HttpUrl, model_validator
-from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, create_engine, func, or_, select
+from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, cast, create_engine, func, or_, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 
@@ -148,7 +148,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.3.0", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -305,7 +305,9 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             Item.status == "published", Source.allow_preview.is_(True))
         if q:
             stmt = stmt.where(or_(func.lower(Item.title).contains(q.lower(), autoescape=True),
-                                  func.lower(Item.summary).contains(q.lower(), autoescape=True)))
+                                  func.lower(Item.summary).contains(q.lower(), autoescape=True),
+                                  func.lower(Item.category).contains(q.lower(), autoescape=True),
+                                  func.lower(cast(Item.tags, String)).contains(q.lower(), autoescape=True)))
         if category:
             stmt = stmt.where(Item.category == category)
         if kind:
@@ -356,7 +358,10 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         path = (root / rel).resolve()
         if rel.is_absolute() or not path.is_relative_to(root) or not path.is_file():
             raise HTTPException(404, "Resource unavailable")
-        return FileResponse(path, filename=path.name, media_type="application/octet-stream",
+        download_name = r["name"].replace("\\", "/").split("/")[-1]
+        if not Path(download_name).suffix and path.suffix:
+            download_name += path.suffix
+        return FileResponse(path, filename=download_name, media_type="application/octet-stream",
                             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.put("/intelligence/{item_id}/feedback")
@@ -402,6 +407,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
 
     from backend.collection import register_collection
     register_collection(app, db, admin, store_item)
+    from backend.operations import register_operations
+    register_operations(app, db, admin, store_item, root)
     return app
 
 app = create_app()
