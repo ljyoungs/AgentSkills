@@ -39,6 +39,7 @@ def main():
             sp.add_argument('index', type=int)
             sp.add_argument('--output', type=Path, required=True)
     sub.add_parser('membership')
+    sub.add_parser('categories')
     a = p.parse_args()
     token = os.environ.get('RADAR_USER_TOKEN')
     headers = {'Authorization': 'Bearer ' + token} if token else {}
@@ -49,8 +50,8 @@ def main():
             if cmd == 'list':
                 params = {k: getattr(a, k) for k in ('q', 'category', 'kind', 'sort', 'limit', 'offset') if getattr(a, k) is not None}
                 r = client.get('/intelligence', params=params)
-            elif cmd == 'membership':
-                r = client.get('/membership')
+            elif cmd in ('membership', 'categories'):
+                r = client.get('/' + cmd)
             else:
                 path = f'/intelligence/{a.id}'
                 if cmd == 'download':

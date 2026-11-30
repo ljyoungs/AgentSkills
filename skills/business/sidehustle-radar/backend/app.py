@@ -45,6 +45,11 @@ class Item(Base):
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
     fingerprint: Mapped[str] = mapped_column(String(64), index=True)
 
+class ItemOrigin(Base):
+    __tablename__ = "item_origins"
+    item_id: Mapped[int] = mapped_column(ForeignKey("intelligence.id"), primary_key=True)
+    source_url: Mapped[str] = mapped_column(Text)
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -71,6 +76,8 @@ class SourceInput(BaseModel):
 
     @model_validator(mode="after")
     def rights(self):
+        if self.public_url and (self.public_url.username or self.public_url.password):
+            raise ValueError("Public URL must not contain credentials")
         if (self.allow_preview or self.allow_member) and not self.rights_note.strip():
             raise ValueError("Record the verified usage rights first")
         return self
@@ -92,6 +99,7 @@ class ResourceInput(BaseModel):
 class ItemInput(BaseModel):
     source_id: int
     external_id: str = Field(min_length=1, max_length=500)
+    source_url: HttpUrl | None = None
     title: str = Field(min_length=1, max_length=300)
     summary: str = Field(min_length=1, max_length=2000)
     content: str = Field(default="", max_length=300000)
@@ -101,6 +109,12 @@ class ItemInput(BaseModel):
     resources: list[ResourceInput] = Field(default_factory=list, max_length=100)
     has_tutorial: bool = False
     published_at: int = Field(ge=0, le=2147483647)
+
+    @model_validator(mode="after")
+    def origin(self):
+        if self.source_url and (self.source_url.username or self.source_url.password):
+            raise ValueError("Source URL must not contain credentials")
+        return self
 
 class FeedbackInput(BaseModel):
     rating: int = Field(ge=1, le=5)
@@ -134,7 +148,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.2.0", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -175,9 +189,11 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     def preview(s, item, source):
         score, count = s.execute(select(func.avg(Feedback.rating), func.count(Feedback.id)).where(
             Feedback.item_id == item.id, Feedback.approved.is_(True))).one()
+        origin = s.get(ItemOrigin, item.id)
         return {"id": item.id, "title": item.title, "summary": item.summary, "category": item.category,
                 "kind": item.kind, "tags": item.tags, "published_at": item.published_at,
-                "source": source.name, "source_url": source.public_url,
+                "source": source.name, "source_url": origin.source_url if origin else source.public_url,
+                "source_url_kind": "item" if origin else ("source_homepage" if source.public_url else None),
                 "has_tutorial": bool(source.allow_member and item.has_tutorial and item.content),
                 "has_full_content": bool(source.allow_member and item.content),
                 "resource_count": len(eligible_resources(item, source)),
@@ -201,25 +217,40 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         return [{"id": x.id, "name": x.name, "allow_preview": x.allow_preview, "allow_member": x.allow_member,
                  "public_url": x.public_url, "rights_note": x.rights_note} for x in s.scalars(select(Source))]
 
-    @app.put("/admin/intelligence", dependencies=[Depends(admin)])
-    def import_item(data: ItemInput, s: Session = Depends(db)):
+    def store_item(data: ItemInput, s: Session):
+        """Upsert without committing: caller owns the transaction."""
         if s.get(Source, data.source_id) is None:
             raise HTTPException(404, "Unknown source")
         item = s.scalar(select(Item).where(Item.source_id == data.source_id, Item.external_id == data.external_id))
         vals = data.model_dump(mode="json")
+        source_url = vals.pop("source_url")
+        origin = s.get(ItemOrigin, item.id) if item is not None else None
         fp = digest(" ".join((data.content or data.title + " " + data.summary).split()).casefold())
         if item is None:
             item = Item(**vals, status="draft", fingerprint=fp)
         else:
-            if all(getattr(item, k) == v for k, v in vals.items()):
+            if all(getattr(item, k) == v for k, v in vals.items()) and (origin.source_url if origin else None) == source_url:
                 return {"id": item.id, "status": item.status, "unchanged": True, "duplicate_ids": []}
             for k, v in vals.items():
                 setattr(item, k, v)
             item.status = "draft"; item.fingerprint = fp
         s.add(item); s.flush()
+        if source_url:
+            if origin is None:
+                origin = ItemOrigin(item_id=item.id, source_url=source_url)
+            else:
+                origin.source_url = source_url
+            s.add(origin)
+        elif origin:
+            s.delete(origin)
         duplicates = list(s.scalars(select(Item.id).where(Item.fingerprint == fp, Item.id != item.id).limit(20)))
-        s.commit(); s.refresh(item)
         return {"id": item.id, "status": item.status, "duplicate_ids": duplicates, "unchanged": False}
+
+    @app.put("/admin/intelligence", dependencies=[Depends(admin)])
+    def import_item(data: ItemInput, s: Session = Depends(db)):
+        result = store_item(data, s)
+        s.commit()
+        return result
 
     @app.get("/admin/intelligence", dependencies=[Depends(admin)])
     def admin_items(s: Session = Depends(db), limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
@@ -231,7 +262,9 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         x = s.get(Item, item_id)
         if not x:
             raise HTTPException(404, "Unknown item")
-        return {c.name: getattr(x, c.name) for c in Item.__table__.columns}
+        origin = s.get(ItemOrigin, x.id)
+        return {**{c.name: getattr(x, c.name) for c in Item.__table__.columns},
+                "source_url": origin.source_url if origin else None}
 
     @app.put("/admin/intelligence/{item_id}/status", dependencies=[Depends(admin)])
     def set_status(item_id: int, data: StatusInput, s: Session = Depends(db)):
@@ -284,6 +317,13 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         stmt = stmt.order_by(Item.published_at.desc(), Item.id.desc())
         return {"items": [preview(s, i, src) for i, src in s.execute(stmt.offset(offset).limit(limit))],
                 "limit": limit, "offset": offset}
+
+    @app.get("/categories")
+    def categories(s: Session = Depends(db), u=Depends(user)):
+        rows = s.execute(select(Item.category, func.count(Item.id)).join(Source, Item.source_id == Source.id)
+                         .where(Item.status == "published", Source.allow_preview.is_(True))
+                         .group_by(Item.category).order_by(Item.category)).all()
+        return [{"category": category, "count": count} for category, count in rows]
 
     @app.get("/intelligence/{item_id}")
     def detail(item_id: int, s: Session = Depends(db), u=Depends(user)):
@@ -360,6 +400,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    from backend.collection import register_collection
+    register_collection(app, db, admin, store_item)
     return app
 
 app = create_app()

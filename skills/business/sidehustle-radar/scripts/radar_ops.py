@@ -54,11 +54,20 @@ def parse_feed(payload, source_id, limit=50):
                     if text:
                         return text
             return ''
-        uid = val('guid', 'id', 'link')
+        # Atom may contain multiple links; prefer alternate HTML link.
+        links = [e for e in node if e.tag.split('}')[-1] == 'link']
+        link = next((e.get('href') or ''.join(e.itertext()).strip() for e in links
+                     if e.get('rel', 'alternate') == 'alternate'), '')
+        try:
+            parts = urlsplit(link)
+            origin = link if parts.scheme in ('http', 'https') and parts.hostname and not parts.username and not parts.password else None
+        except ValueError:
+            origin = None
+        uid = val('guid', 'id') or origin or ''
         title = plain(val('title'))[:300]
         if not uid or len(uid) > 500 or not title:
             continue
-        rows.append(dict(source_id=source_id, external_id=uid, title=title,
+        rows.append(dict(source_id=source_id, external_id=uid, source_url=origin, title=title,
                          summary=plain(val('description', 'summary'))[:2000] or title,
                          category='未分类', kind='signal', tags=[], content='', resources=[],
                          has_tutorial=False, published_at=timestamp(val('pubDate', 'published', 'updated'))))

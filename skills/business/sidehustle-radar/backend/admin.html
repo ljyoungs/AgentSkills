@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>副业雷达 · 运营后台</title><style>
+*{box-sizing:border-box}body{font:15px system-ui,sans-serif;background:#f4f6f8;color:#182b35;margin:0}header{background:#143c38;color:white;padding:20px 5vw}main{max-width:1250px;margin:auto;padding:20px}section{background:white;border:1px solid #d9e2e4;border-radius:10px;margin:14px 0;padding:18px}h1,h2,h3{margin:0 0 12px}h2{font-size:19px}p{line-height:1.5}label{display:block;margin:8px 0}input,textarea,select,button{font:inherit;border:1px solid #adbec1;border-radius:5px;padding:8px;margin:4px 0;max-width:100%}textarea{width:100%;min-height:110px;font:13px ui-monospace,monospace}button{background:#175c50;color:white;cursor:pointer;margin:3px}button.secondary{background:white;color:#175c50}pre{white-space:pre-wrap;word-break:break-all;max-height:340px;overflow:auto;background:#f1f5f5;padding:12px;border-radius:5px}table{width:100%;border-collapse:collapse}td,th{text-align:left;border-bottom:1px solid #e1e8e8;padding:8px;overflow-wrap:anywhere}nav{display:flex;flex-wrap:wrap;gap:4px}small{color:#64747c} .scroll{overflow:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}[hidden]{display:none!important}
+</style></head><body><header><h1>副业雷达 · 运营控制台</h1>本地开发版 · 情报采集、审核、会员测试与用户反馈</header><main>
+<section><label>管理员令牌（仅当前页面内存，不保存） <input id="token" type="password" autocomplete="off"></label><button id="connect">连接 / 刷新</button><button id="disconnect" class="secondary">清除令牌</button><p id="status" role="status">等待连接。请勿将令牌复制给用户端 AI。</p></section>
+<nav id="nav"></nav>
+<section id="sources" hidden><h2>数据源</h2><div class="grid"><div><h3>来源列表</h3><div id="sourceTable" class="scroll"></div></div><div><h3>新增 / 编辑来源</h3><small>同名来源更新。只有确认实际权利后才勾选公开/会员分发。</small><textarea id="sourceInput"></textarea><button id="saveSource">保存来源</button></div></div></section>
+<section id="collection" hidden><h2>采集任务</h2><div class="grid"><div><h3>RSS 配置</h3><textarea id="jobInput"></textarea><button id="saveJob">保存配置</button><small>另行启动采集 worker，并配置 RADAR_FEED_HOSTS；此页面不会直接请求外部网站。</small><div id="jobTable" class="scroll"></div></div><div><h3>采集运行记录</h3><div id="runTable" class="scroll"></div></div></div></section>
+<section id="items" hidden><h2>副业情报库</h2><div class="grid"><div><h3>情报列表</h3><button id="prev" class="secondary">上一页</button><button id="next" class="secondary">下一页</button><span id="page"></span><div id="itemTable" class="scroll"></div></div><div><h3>导入 / 编辑 / 审核</h3><small>编辑来源、标题、摘要、标签、已有原文和附件；不生成教程。保存变化后需重新审核。</small><textarea id="itemInput" style="min-height:240px"></textarea><button id="saveItem">保存草稿</button><label>当前选中 ID <input id="selected" type="number" min="1"></label><button id="publish">审核发布</button><button id="withdraw" class="secondary">下架</button><pre id="importResult"></pre></div></div></section>
+<section id="feedback" hidden><h2>用户反馈审核</h2><div id="feedbackTable" class="scroll"></div></section>
+<section id="members" hidden><h2>会员测试</h2><p>这里仅手动创建测试账号和会员权益，并非真实支付。</p><button id="newUser">创建用户</button><pre id="userResult"></pre><label>用户 ID <input id="userId" type="number" min="1"></label><label>会员有效天数（0 撤销） <input id="days" type="number" min="0" max="365" value="1"></label><button id="grant">保存测试权益</button></section>
+</main><script>
+const el=id=>document.getElementById(id);
+let active="sources",offset=0,admin="";
+const pages={sources:"数据源",collection:"采集任务",items:"副业情报",feedback:"用户反馈",members:"会员测试"};
+function status(text){el("status").textContent=text}
+function json(id,value){el(id).value=JSON.stringify(value,null,2)}
+function out(id,value){el(id).textContent=JSON.stringify(value,null,2)}
+function read(id){return JSON.parse(el(id).value)}
+async function api(method,path,body){
+ if(!admin)throw Error("请先输入管理员令牌");
+ const r=await fetch(path,{method,headers:{Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
+ if(!r.ok)throw Error("请求失败 HTTP "+r.status);
+ return r.json()
+}
+function bind(id,fn){el(id).onclick=async()=>{try{await fn();status("操作成功")}catch(e){status(e.message||"操作失败")}}}
+function table(id,rows,cols,actions=[]){
+ const root=el(id);root.replaceChildren();const t=document.createElement("table");
+ const head=t.createTHead().insertRow();for(const col of cols){const th=document.createElement("th");th.textContent=col;head.append(th)}
+ if(actions.length){const th=document.createElement("th");th.textContent="操作";head.append(th)}
+ const b=t.createTBody();for(const row of rows){const tr=b.insertRow();for(const col of cols){const c=tr.insertCell();c.textContent=row[col]??"—"}
+ if(actions.length){const c=tr.insertCell();for(const [name,fn] of actions){const btn=document.createElement("button");btn.textContent=name;btn.onclick=async()=>{try{await fn(row);status("操作成功")}catch(e){status(e.message)}};c.append(btn)}}}
+ root.append(t);if(!rows.length)root.append(document.createTextNode("暂无记录"));
+}
+async function refresh(){
+ if(active==="sources"){table("sourceTable",await api("GET","/admin/sources"),["id","name","allow_preview","allow_member"],[["编辑",x=>{const {id,...data}=x;json("sourceInput",data)}]])}
+ if(active==="collection"){table("jobTable",await api("GET","/admin/collection/jobs"),["id","source_id","enabled","interval_minutes","allow_ai"],[["编辑",x=>{const {id,next_run_at,lease_until,...data}=x;json("jobInput",data)}]]);table("runTable",await api("GET","/admin/collection/runs"),["id","job_id","status","imported","unchanged","failed","error"])}
+ if(active==="items"){const rows=await api("GET","/admin/intelligence?limit=20&offset="+offset);el("page").textContent="偏移 "+offset;table("itemTable",rows,["id","title","status","source_id"],[["查看",async x=>{const {id,status,fingerprint,...data}=await api("GET","/admin/intelligence/"+x.id);json("itemInput",data);el("selected").value=id}]])}
+ if(active==="feedback"){table("feedbackTable",await api("GET","/admin/feedback"),["id","item_id","rating","comment","experience"],[["批准",async x=>{if(confirm("批准这条真实用户评价？")){await api("PUT","/admin/feedback/"+x.id,{approved:true});await refresh()}}]])}
+}
+function show(id){active=id;for(const k of Object.keys(pages))el(k).hidden=k!==id}
+for(const [id,name] of Object.entries(pages)){const b=document.createElement("button");b.className="secondary";b.textContent=name;b.onclick=async()=>{show(id);try{await refresh()}catch(e){status(e.message)}};el("nav").append(b)}
+bind("connect",async()=>{admin=el("token").value||admin;el("token").value="";await refresh()});
+bind("disconnect",()=>{admin="";el("token").value="";for(const id of ["sourceTable","jobTable","runTable","itemTable","feedbackTable","userResult","importResult"])el(id).replaceChildren();for(const id of ["itemInput","sourceInput","jobInput"])el(id).value="";el("selected").value="";el("userId").value=""});
+bind("saveSource",async()=>{await api("PUT","/admin/sources",read("sourceInput"));await refresh()});
+bind("saveJob",async()=>{await api("PUT","/admin/collection/jobs",read("jobInput"));await refresh()});
+bind("prev",async()=>{offset=Math.max(0,offset-20);await refresh()});
+bind("next",async()=>{offset+=20;await refresh()});
+bind("saveItem",async()=>{const r=await api("PUT","/admin/intelligence",read("itemInput"));el("selected").value=r.id;out("importResult",r);await refresh()});
+async function change(s){const id=Number(el("selected").value);if(!Number.isInteger(id)||id<1)throw Error("请先选择项目");if(!confirm(s==="published"?"确认已检查内容及来源交付权限？":"确认下架？"))return;await api("PUT","/admin/intelligence/"+id+"/status",{status:s});await refresh()}
+bind("publish",()=>change("published"));bind("withdraw",()=>change("withdrawn"));
+bind("newUser",async()=>{const r=await api("POST","/admin/users");out("userResult",r);el("userId").value=r.id});
+bind("grant",async()=>{const id=Number(el("userId").value),days=Number(el("days").value);if(!Number.isInteger(id)||id<1||!Number.isInteger(days)||days<0||days>365)throw Error("请输入有效 ID 和天数");await api("PUT","/admin/users/"+id+"/membership",{member_until:days?Math.floor(Date.now()/1000)+86400*days:0})});
+json("sourceInput",{name:"",public_url:null,allow_preview:false,allow_member:false,rights_note:""});
+json("jobInput",{source_id:1,url:"",collection_note:"",enabled:false,allow_ai:false,interval_minutes:60,limit:20});
+json("itemInput",{source_id:1,external_id:"",source_url:null,title:"",summary:"",content:"",category:"未分类",kind:"signal",tags:[],resources:[],has_tutorial:false,published_at:0});
+show("sources");
+</script></body></html>

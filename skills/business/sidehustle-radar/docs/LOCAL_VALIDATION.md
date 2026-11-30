@@ -62,7 +62,7 @@
     python scripts/radar_ops.py rss-preview https://YOUR-AUTHORIZED-FEED --source-id 1 --output outputs-feed.json
     python scripts/radar_ops.py import-json outputs-feed.json
 
-rss-preview 只提取 feed 中的标题、简介、标识和时间，不采集网站私有正文，不自动发布；JSON 导入接受 ItemInput 列表。外部原文或教程必须由有权使用的运营者提供。真实来源适配与自动调度是后续工作。
+rss-preview 只提取 feed 中的标题、简介、标识和时间，不采集网站私有正文，不自动发布；JSON 导入接受 ItemInput 列表。外部原文或教程必须由有权使用的运营者提供。V0.2 已增加授权 RSS/Atom 自动调度；具体私有平台适配仍待授权与接入。
 
 可选 AI 预览：先设置 RADAR_LLM_BASE_URL（兼容 OpenAI chat/completions 的受信服务基址，如含 /v1）、RADAR_LLM_API_KEY、RADAR_LLM_MODEL。仅对明确允许向模型发送的标题和简介使用：
 
@@ -71,6 +71,35 @@ rss-preview 只提取 feed 中的标题、简介、标识和时间，不采集�
 
 不发送完整正文及附件；模型输出只用于草稿，运营人员检查后发布。模型响应可能不准确，不得伪造收益、教程、资源。模型失败不发布任何内容。
 
-## 5. 本次验证边界和待办
+## 5. V0.2 运营后台与自动采集
 
-7 项单元/接口测试使用 SQLite 内存数据库、临时附件、合成 RSS 和模拟 LLM，覆盖上述核心权限与导入反馈机制的主要分支；未消耗真实模型额度，未连接真实付费源。真实数据导入、PostgreSQL、实际 CLI 网络请求、实际客户端安装、完整仓库回归由 Codex 回拉验证。支付、MCP、定时任务、完整运营管理前端、内容授权和生产加固均未交付；禁止直接暴露为公网商业服务。后续优先把授权来源配置、自动采集日志、原文/附件审核、支付适配、真实客户端接入补齐。
+保持 API 仅绑定本机。浏览器打开 http://127.0.0.1:8000/ops ，输入本机管理员令牌（只保存在当前页面内存）。分别检查数据源、采集任务、情报列表及草稿编辑、审核发布、评论审核和测试会员。页面不会自动采集第三方网站，管理员也不应把令牌发送给用户端 Agent。
+
+添加 RSS 任务前必须确认具体来源允许所需采集/处理用途，填写真实权限备注。私有站点请先使用许可的导入方案；未实现站点登录爬虫。添加数据源后，在采集任务中使用实际 source_id 和允许采集的 HTTPS RSS 地址，enabled 为 true 启用，allow_ai 默认 false；只有确认允许向模型发送标题与简介并已配置模型时才开启。interval_minutes 最少 5 分钟。保存配置即安排下次执行。
+
+在另一终端用与服务端相同的 RADAR_API_URL 和管理员令牌，设置允许访问的 feed 主机名（不要包含协议或路径，多个用逗号分隔）：
+
+    $env:RADAR_FEED_HOSTS = "your-authorized-feed.example"
+    .venv\Scripts\python.exe scripts/radar_worker.py --once
+    .venv\Scripts\python.exe scripts/radar_worker.py --poll 30
+
+--once 执行当前到期任务后退出，--poll 长时间运行。启动长轮询前先验证单次采集。worker 不携带来源会员凭据、不跟随重定向；限制 feed 大小、网络访问和任务租约。公网部署时仍需要隔离的网络出口 ACL 和完整安全审计。采集日志不保存模型密钥或异常响应正文。未变化的 feed 条目不会反复加工，也不会覆盖人工编辑；变化的条目重新进入草稿。采集与 AI 加工不自动发布。
+
+后台 /ops 能查看任务状态、导入/跳过/失败数量。若真实 feed 返回无可解析条目、模型配置缺失或请求失败，应记录 failed 或 partial，而非假装采集成功。
+
+## 6. 本地 MCP 适配（可选）
+
+    .venv\Scripts\python.exe -m pip install -r requirements-mcp.txt
+    .venv\Scripts\python.exe scripts/radar_mcp.py
+
+第二行只是 stdio 服务启动方式；正式运行由客户端管理进程。按当前客户端文档配置 command 为虚拟环境的 Python，args 为 scripts/radar_mcp.py 的绝对路径，并配置 RADAR_API_URL；用户身份按需提供 RADAR_USER_TOKEN，不提供管理员令牌。不要把真实令牌写进版本库或发给模型。以客户端实际工具发现和调用结果为准。Codex 首先验证 CLI，再验证 MCP。豆包和 WorkBuddy 后续单独适配；未实现共享远程 MCP 或 OAuth。
+
+## 7. V0.2 本地回归要求与边界
+
+在独立开发库完成全部测试：
+
+    .venv\Scripts\python.exe -m unittest discover -s tests -v
+
+此前 V0.1 的 7 个合成测试有通过记录；新增 3 项采集测试需要回拉后运行，不把代码存在当作测试通过。再从仓库根目录运行 python scripts/validate_catalog.py 和 python -m unittest discover -s tests -v。检查 /ops 实际交互、无权访问、增量采集日志和真实来源许可。使用新的开发库或对已有开发库先备份；新增的表由开发用 create_all 创建，生产数据库迁移未实现。
+
+待办：真实公开及授权私有源接入、全量资源验证、PostgreSQL 联调、真实支付及撤权、身份自助授权、跨平台真实安装和生产加固。没有真实采集与付费证据之前，不使用真实运营指标或宣布商业化完成。
