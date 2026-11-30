@@ -8,7 +8,7 @@ AI 原生多源副业情报中心。传统网站和 Skill 是统一数据服务�
 
 > 请从 https://github.com/ljyoungs/AgentSkills/tree/main/skills/business/sidehustle-radar 获取完整技能包，按当前客户端支持的方式安装并验证能否发现 sidehustle-radar；先不要访问真实数据或执行付费操作。
 
-合并前开发验证使用分支 feat/sidehustle-radar-v0.1（当前代码版本 V0.4.0），主分支链接在 PR 合并后生效。是否可安装、运行由实际客户端验证；本版本没有假设豆包、WorkBuddy 已经通过联调。
+合并前开发验证使用分支 feat/sidehustle-radar-v0.1（当前代码版本 V0.5.0），主分支链接在 PR 合并后生效。是否可安装、运行由实际客户端验证；本版本没有假设豆包、WorkBuddy 已经通过联调。
 
 ## 使用方式
 
@@ -23,7 +23,7 @@ AI 原生多源副业情报中心。传统网站和 Skill 是统一数据服务�
 - 用户端不需要管理员令牌，不使用自己的模型生成完整教程。
 - 后台开发与验收见 [本地验证手册](docs/LOCAL_VALIDATION.md)。
 
-## 当前能力与边界（V0.4）
+## 当前能力与边界（V0.5）
 
 - FastAPI、SQLAlchemy、人工审核、JSON 批量导入、RSS/Atom 预览及增量采集。
 - 独立 worker 轮询已启用的授权 RSS 任务，记录实际执行结果；原始条目指纹不变时跳过，保留人工修改；变化后重新进入草稿。
@@ -54,3 +54,18 @@ AI 原生多源副业情报中心。传统网站和 Skill 是统一数据服务�
 - 资源站采集器仍独立开发，外部脚本用已有统一批量导入接口。没有用户投稿入口。
 
 参考项目和取舍见 [参考项目记录](docs/REFERENCES.md)，项目约束见 [AGENTS.md](AGENTS.md)。本轮新增回归测试和静态页面检查，不等于真实外部数据源或生产环境联调。
+
+## V0.5：数据质量优先版
+
+优先启动真实公开来源索引（独立研究库，非模拟收益）：
+
+    python -m pip install -r requirements.txt
+    python scripts/start_local.py --starter
+
+访问 http://127.0.0.1:8000/ 。预置21条真实公开来源链接及独立撰写的短简介，来自 V2EX、Hacker News、YouTube、Shopify、Stripe；包含成功/失败复盘、实体服务、电商、内容与软件商业案例。原作者和平台的经营主张并未独立验证；不复制完整正文、教程或附件，不冒充自动采集结果。部分历史案例的现状未知。令牌默认在 .radar-local/research/admin-token.txt，研究库与已有 dev、demo 库隔离。
+
+新增自动来源：V2EX 官方 JSON Feed（无需个人令牌）及可选 V2EX API 历史节点；HN Algolia 故事和评论关键词搜索；X、Reddit 仅在取得批准并配置相应令牌后使用。默认推荐规则不自动安装/启用、不消耗任何付费额度。GitHub 改为明确商业信号筛选，规则分数只用于相关度，不表示利润、可信度或成功率。已存量记录支持复查与人工选择下架，不自动删除。自动来源进入草稿，审核简介后才能发布。
+
+已在本地以合成样例直接测试 quality.py 和 public_sources.py：8组质量判断，4类来源模拟响应，以及缺少授权和429错误处理；两文件 Git blob SHA 与被测试源码一致。新整库 API 测试、浏览器、实际联网及 PostgreSQL 联调仍需本地完成。
+
+具体操作及各来源接入条件见 [本地验证手册](docs/LOCAL_VALIDATION.md) 和 [参考项目记录](docs/REFERENCES.md)。

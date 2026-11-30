@@ -148,7 +148,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.5.0", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -274,6 +274,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             raise HTTPException(404, "Unknown item")
         if data.status == "published" and not s.get(Source, item.source_id).allow_preview:
             raise HTTPException(409, "Source preview rights not approved")
+        if data.status == "published" and (item.summary.startswith("来源摘录（待审核）：") or item.summary.startswith("仅有公开标题；")):
+            raise HTTPException(409, "Review and replace the source excerpt with an accurate editorial preview before publication")
         if data.status == "published" and item.has_tutorial and not (item.content or any(r.get("deliverable") for r in item.resources)):
             raise HTTPException(409, "A tutorial must have existing text or a reviewed deliverable resource")
         item.status = data.status; s.commit()
@@ -426,6 +428,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     register_radar(app, db, admin, store_item)
     from backend.site import register_site
     register_site(app)
+    from backend.source_pack import register_source_pack
+    register_source_pack(app, db, admin, store_item)
     return app
 
 app = create_app()

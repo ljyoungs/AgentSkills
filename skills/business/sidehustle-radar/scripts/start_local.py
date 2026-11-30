@@ -28,7 +28,9 @@ def load_token(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--demo", action="store_true", help="Use separate synthetic demo database and resource directory")
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument("--demo", action="store_true", help="Use separate synthetic demo database and resource directory")
+    modes.add_argument("--starter", action="store_true", help="Use isolated local research database with real public-link editorial index")
     parser.add_argument("--worker", action="store_true", help="Start explicitly configured authorized RSS worker")
     parser.add_argument("--radar", action="store_true", help="Run explicitly enabled public radar rules")
     args = parser.parse_args()
@@ -37,13 +39,17 @@ def main():
     if args.demo and (args.worker or args.radar):
         parser.error("Demo mode never starts an external network worker")
     os.chdir(PACKAGE)
-    folder = PACKAGE / ".radar-local" / ("demo" if args.demo else "dev")
+    folder = PACKAGE / ".radar-local" / ("demo" if args.demo else "research" if args.starter else "dev")
     token, path = load_token(folder)
     env = os.environ.copy()
     env["RADAR_ADMIN_TOKEN"] = token
     base = "http://127.0.0.1:" + str(args.port)
     env["RADAR_API_URL"] = base
-    if args.demo:
+    if args.starter:
+        env["RADAR_LOCAL_RESEARCH"]="1"
+        env["RADAR_DATABASE_URL"]="sqlite:///"+(folder/"radar-research.db").as_posix()
+        env["RADAR_RESOURCE_DIR"]=str(folder/"resources")
+    elif args.demo:
         env["RADAR_DISABLE_NETWORK"]="1"
         env["RADAR_DATABASE_URL"] = "sqlite:///" + (folder / "radar-demo.db").as_posix()
         env["RADAR_RESOURCE_DIR"] = str(folder / "resources")
@@ -80,6 +86,11 @@ def main():
         if args.demo:
             from demo_seed import seed
             seed(base, token, folder)
+        if args.starter:
+            with httpx.Client(timeout=30,trust_env=False) as client:
+                response=client.post(base+"/admin/starter/import",headers={"Authorization":"Bearer "+token},json={"local_publish":True})
+                response.raise_for_status()
+                print("Real-source editorial index:",response.json(),flush=True)
         if args.worker:
             if not env.get("RADAR_FEED_HOSTS", "").strip():
                 raise ValueError("Configure RADAR_FEED_HOSTS before starting worker")

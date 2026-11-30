@@ -50,10 +50,10 @@ class RadarRun(Base):
 class RuleInput(BaseModel):
     source_id: int
     name: str = Field(min_length=1,max_length=160)
-    provider: Literal["github","hackernews"]
+    provider: Literal["github","hackernews","hn_search","v2ex","reddit","x"]
     keywords: list[str] = Field(min_length=1,max_length=5)
     exclude: list[str] = Field(default_factory=list,max_length=20)
-    days: int = Field(default=7,ge=1,le=90)
+    days: int = Field(default=7,ge=1,le=365)
     limit: int = Field(default=20,ge=1,le=50)
     interval_minutes: int = Field(default=1440,ge=60,le=10080)
     enabled: bool = False
@@ -66,6 +66,8 @@ class RuleInput(BaseModel):
         for term in self.keywords+self.exclude:
             if not term.strip() or len(term)>100 or any(ord(c)<32 for c in term):
                 raise ValueError("Invalid keyword")
+        if self.provider=="x" and self.days>7:
+            raise ValueError("X recent search supports at most seven days")
         self.keywords = list(dict.fromkeys(t.strip() for t in self.keywords))
         self.exclude = list(dict.fromkeys(t.strip() for t in self.exclude))
         return self
@@ -86,6 +88,9 @@ def matches(text, rule, require_positive=True):
     return (not require_positive or any(t.casefold() in low for t in rule.keywords)) and not any(t.casefold() in low for t in rule.exclude)
 
 def fetch_candidates(rule, client=None, now=None):
+    if rule.provider not in {"github","hackernews"}:
+        from backend.public_sources import fetch_extended
+        return fetch_extended(rule,client,now)
     now=int(time.time()) if now is None else now
     cutoff=now-86400*rule.days
     owns=client is None
@@ -123,11 +128,15 @@ def fetch_candidates(rule, client=None, now=None):
                             continue
                         if stamp(x.get("pushed_at"))<cutoff:
                             continue
+                        from backend.quality import assess
+                        quality=assess(fullname,x.get("description") or "","github",rule.keywords,rule.exclude)
+                        if not quality["accepted"]:
+                            continue
                         rows[str(x["id"])]=dict(external_id="github:"+str(x["id"]),title=clean(fullname,300),
-                            summary=clean(x.get("description"),1000) or "公开 GitHub 项目；需人工判断商业参考价值。",
+                            summary="来源摘录（待审核）："+clean(x.get("description"),180),
                             source_url="https://github.com/"+fullname,category="软件开发",kind="signal",
-                            tags=["GitHub","开源项目"],published_at=max(0,stamp(x.get("created_at"))),
-                            meta={"stars":x.get("stargazers_count"),"updated_at":x.get("pushed_at"),"license":(x.get("license") or {}).get("spdx_id")})
+                            tags=["GitHub","商业应用线索",*quality["reasons"]],published_at=max(0,stamp(x.get("created_at"))),
+                            meta={"stars":x.get("stargazers_count"),"updated_at":x.get("pushed_at"),"license":(x.get("license") or {}).get("spdx_id"),"relevance":quality["relevance"],"evidence":quality["evidence"],"reasons":quality["reasons"]})
                 except (httpx.HTTPError,ValueError,TypeError,KeyError):
                     partial+=1
         else:
@@ -157,12 +166,16 @@ def fetch_candidates(rule, client=None, now=None):
                 title=clean(x.get("title"),300)
                 if not title:
                     continue
+                from backend.quality import assess
+                quality=assess(title,x.get("text") or "","hackernews",rule.keywords,rule.exclude)
+                if not quality["accepted"]:
+                    continue
                 rows[str(x["id"])]=dict(external_id="hn:"+str(x["id"]),title=title,
-                    summary=clean(x.get("text"),1000) or "公开社区讨论；请阅读原文核实商业价值。",
-                    source_url="https://news.ycombinator.com/item?id="+str(x["id"]),category="商业案例",kind="case",
-                    tags=["Hacker News","公开情报"],published_at=ts,
-                    meta={"points":x.get("score"),"comments":x.get("descendants")})
-        return list(rows.values())[:rule.limit],fetched,partial
+                    summary=("来源摘录（待审核）："+clean(x.get("text"),180)) if x.get("text") else "仅有公开标题；请查阅来源并整理真实项目简介。",
+                    source_url="https://news.ycombinator.com/item?id="+str(x["id"]),category=quality["category"],kind=quality["kind"],
+                    tags=["Hacker News",*quality["reasons"],"未独立核实"],published_at=ts,
+                    meta={"points":x.get("score"),"comments":x.get("descendants"),"relevance":quality["relevance"],"reasons":quality["reasons"],"evidence":quality["evidence"]})
+        return sorted(rows.values(),key=lambda row:(row["meta"].get("relevance",0),row["published_at"]),reverse=True)[:rule.limit],fetched,partial
     finally:
         if owns:
             c.close()
@@ -235,7 +248,8 @@ def register_radar(app, db, admin, store_item):
             for row in rows:
                 meta=row["meta"]
                 data={k:v for k,v in row.items() if k!="meta"}
-                existing=s.scalar(select(Item.id).where(Item.source_id==rule.source_id,Item.external_id==data["external_id"]))
+                # Same provider record across rules or across configured source aliases is one candidate.
+                existing=s.scalar(select(Item.id).where(Item.external_id==data["external_id"]).limit(1))
                 if existing is not None:
                     skipped+=1
                     result={"id":existing,"status":"existing"}
@@ -260,4 +274,4 @@ def register_radar(app, db, admin, store_item):
 
     @app.get("/admin/radar/runs",dependencies=guard)
     def runs(s:Session=Depends(db),limit:int=Query(30,ge=1,le=100)):
-        return [view(r) for r in s.scalars(select(RadarRun).order_by(RadarRun.id.desc()).limit(limit))]
+        return [{**view(r),"selected":len(r.results),"not_selected_or_duplicate":max(0,r.fetched-len(r.results))} for r in s.scalars(select(RadarRun).order_by(RadarRun.id.desc()).limit(limit))]

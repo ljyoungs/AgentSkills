@@ -79,7 +79,7 @@ class V04Test(unittest.TestCase):
         def fixture(req):
             self.assertEqual(req.url.host,"api.github.com")
             self.assertIn("is:public",req.url.params["q"])
-            common={"full_name":"example/public-project","description":"AI tool","pushed_at":stamp,"created_at":stamp,"stargazers_count":10}
+            common={"full_name":"example/public-project","description":"AI micro SaaS subscription business with paying customers","pushed_at":stamp,"created_at":stamp,"stargazers_count":10}
             return httpx.Response(200,json={"items":[{**common,"id":1,"private":False},{**common,"id":2,"private":True}]})
         rule=RuleInput(source_id=self.sid,name="test",provider="github",keywords=["AI"],permission_note="Synthetic")
         with httpx.Client(transport=httpx.MockTransport(fixture)) as client:
@@ -94,7 +94,7 @@ class V04Test(unittest.TestCase):
             if "/item/" not in req.url.path:
                 return httpx.Response(200,json=[1,2])
             i=int(req.url.path.rsplit("/",1)[1].split(".")[0])
-            return httpx.Response(200,json={"id":i,"type":"story","title":"AI side project" if i==1 else "Unrelated","time":now})
+            return httpx.Response(200,json={"id":i,"type":"story","title":"AI side project with paying customers" if i==1 else "Unrelated","time":now})
         rule=RuleInput(source_id=self.sid,name="test",provider="hackernews",keywords=["side project"],permission_note="Synthetic")
         with httpx.Client(transport=httpx.MockTransport(fixture)) as client:
             rows,fetched,partial=fetch_candidates(rule,client,now)
