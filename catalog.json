@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/ljyoungs/AgentSkills",
-  "updated": "2026-11-10",
+  "updated": "2026-11-30",
   "categories": [
     {
       "id": "content-creation",
@@ -17,6 +17,11 @@
       "id": "job-search",
       "label": "求职工具",
       "description": "简历准备、招聘平台同步和面试准备"
+    },
+    {
+      "id": "agent-engineering",
+      "label": "智能体工程",
+      "description": "智能体与技能的开发、评测和验收"
     }
   ],
   "skills": [
@@ -88,6 +93,22 @@
         "在线操作需要已登录的 BOSS 直聘页面和可用的浏览器控制能力"
       ],
       "validation_scope": "目录、引用与技能格式检查；基于合成简历和模拟表单快照的流程演练，无新增真实账号写入测试"
+    },
+    {
+      "id": "agent-skill-evaluator",
+      "name": "智能体技能测评器",
+      "activation_name": "agent-skill-evaluator",
+      "category": "agent-engineering",
+      "path": "skills/agent-engineering/agent-skill-evaluator",
+      "version": "0.1.0",
+      "description": "结构化提取任务的确定性验证与 NVIDIA SkillEvaluator 对照执行入口",
+      "license": "MIT",
+      "distribution": "standalone",
+      "requirements": [
+        "Python 3.10+ 离线自检",
+        "真实运行需独立 Linux Docker 环境及 NVIDIA SkillEvaluator 1.2.1、模型凭据和预算授权"
+      ],
+      "validation_scope": "25 项离线自检；NVIDIA/Harbor 实跑、客户端安装、支付及全仓库测试待验证"
     }
   ]
 }
