@@ -13,7 +13,7 @@ from backend.app import Feedback, Item, ItemInput, Source, User, digest
 from backend.collection import FeedEntry, FeedJob, FeedRun
 
 MAX_UPLOAD = 50 * 1024 * 1024
-ALLOWED_SUFFIXES = {".txt", ".md", ".pdf", ".zip", ".json", ".csv", ".xlsx", ".docx",
+ALLOWED_SUFFIXES = {".txt", ".md", ".html", ".pdf", ".zip", ".json", ".csv", ".xlsx", ".docx",
                     ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".py", ".js", ".yaml", ".yml"}
 
 class BatchInput(BaseModel):

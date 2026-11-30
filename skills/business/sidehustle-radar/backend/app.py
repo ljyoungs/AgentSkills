@@ -148,7 +148,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.4.0", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -192,9 +192,10 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         origin = s.get(ItemOrigin, item.id)
         return {"id": item.id, "title": item.title, "summary": item.summary, "category": item.category,
                 "kind": item.kind, "tags": item.tags, "published_at": item.published_at,
+                "website_path": "/?id="+str(item.id),
                 "source": source.name, "source_url": origin.source_url if origin else source.public_url,
                 "source_url_kind": "item" if origin else ("source_homepage" if source.public_url else None),
-                "has_tutorial": bool(source.allow_member and item.has_tutorial and item.content),
+                "has_tutorial": bool(source.allow_member and item.has_tutorial and (item.content or eligible_resources(item, source))),
                 "has_full_content": bool(source.allow_member and item.content),
                 "resource_count": len(eligible_resources(item, source)),
                 "score": round(float(score), 2) if count else None, "rating_count": count}
@@ -273,6 +274,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             raise HTTPException(404, "Unknown item")
         if data.status == "published" and not s.get(Source, item.source_id).allow_preview:
             raise HTTPException(409, "Source preview rights not approved")
+        if data.status == "published" and item.has_tutorial and not (item.content or any(r.get("deliverable") for r in item.resources)):
+            raise HTTPException(409, "A tutorial must have existing text or a reviewed deliverable resource")
         item.status = data.status; s.commit()
         return {"status": data.status}
 
@@ -300,6 +303,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     def search(q: str = Query("", max_length=200), category: str | None = None,
                kind: Literal["project", "case", "signal"] | None = None,
                sort: Literal["latest", "score"] = "latest", limit: int = Query(20, ge=1, le=100),
+               has_tutorial: bool | None = None, source_id: int | None = None,
                offset: int = Query(0, ge=0), s: Session = Depends(db), u=Depends(user)):
         stmt = select(Item, Source).join(Source, Item.source_id == Source.id).where(
             Item.status == "published", Source.allow_preview.is_(True))
@@ -312,13 +316,20 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             stmt = stmt.where(Item.category == category)
         if kind:
             stmt = stmt.where(Item.kind == kind)
+        if source_id is not None:
+            stmt = stmt.where(Item.source_id == source_id)
+        if has_tutorial is not None:
+            # Published items must have text or a reviewed deliverable resource when marked as tutorials.
+            available = Item.has_tutorial.is_(True) & Source.allow_member.is_(True)
+            stmt = stmt.where(available if has_tutorial else ~available)
+        total = s.scalar(select(func.count()).select_from(stmt.subquery()))
         if sort == "score":
             rating = select(func.avg(Feedback.rating)).where(Feedback.item_id == Item.id,
                         Feedback.approved.is_(True)).correlate(Item).scalar_subquery()
             stmt = stmt.order_by(func.coalesce(rating, 0).desc())
         stmt = stmt.order_by(Item.published_at.desc(), Item.id.desc())
         return {"items": [preview(s, i, src) for i, src in s.execute(stmt.offset(offset).limit(limit))],
-                "limit": limit, "offset": offset}
+                "limit": limit, "offset": offset, "total": total}
 
     @app.get("/categories")
     def categories(s: Session = Depends(db), u=Depends(user)):
@@ -409,6 +420,12 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     register_collection(app, db, admin, store_item)
     from backend.operations import register_operations
     register_operations(app, db, admin, store_item, root)
+    from backend.intake import register_intake
+    register_intake(app, db, admin, store_item, root)
+    from backend.public_radar import register_radar
+    register_radar(app, db, admin, store_item)
+    from backend.site import register_site
+    register_site(app)
     return app
 
 app = create_app()

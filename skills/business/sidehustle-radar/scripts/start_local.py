@@ -30,10 +30,11 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--demo", action="store_true", help="Use separate synthetic demo database and resource directory")
     parser.add_argument("--worker", action="store_true", help="Start explicitly configured authorized RSS worker")
+    parser.add_argument("--radar", action="store_true", help="Run explicitly enabled public radar rules")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Use a port from 1024 to 65535")
-    if args.demo and args.worker:
+    if args.demo and (args.worker or args.radar):
         parser.error("Demo mode never starts an external network worker")
     os.chdir(PACKAGE)
     folder = PACKAGE / ".radar-local" / ("demo" if args.demo else "dev")
@@ -43,6 +44,7 @@ def main():
     base = "http://127.0.0.1:" + str(args.port)
     env["RADAR_API_URL"] = base
     if args.demo:
+        env["RADAR_DISABLE_NETWORK"]="1"
         env["RADAR_DATABASE_URL"] = "sqlite:///" + (folder / "radar-demo.db").as_posix()
         env["RADAR_RESOURCE_DIR"] = str(folder / "resources")
     else:
@@ -59,6 +61,7 @@ def main():
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.app:app",
                                "--host", "127.0.0.1", "--port", str(args.port)], env=env, cwd=PACKAGE)
     worker = None
+    radar = None
     try:
         ready = False
         for _ in range(100):
@@ -81,7 +84,10 @@ def main():
             if not env.get("RADAR_FEED_HOSTS", "").strip():
                 raise ValueError("Configure RADAR_FEED_HOSTS before starting worker")
             worker = subprocess.Popen([sys.executable, "scripts/radar_worker.py"], env=env, cwd=PACKAGE)
-        print("\nOperator console: " + base + "/ops", flush=True)
+        if args.radar:
+            radar = subprocess.Popen([sys.executable, "scripts/public_radar_worker.py"], env=env, cwd=PACKAGE)
+        print("\nUser website: " + base + "/", flush=True)
+        print("Operator console: " + base + "/ops", flush=True)
         print("API documentation: " + base + "/docs", flush=True)
         print("Admin token: use RADAR_ADMIN_TOKEN if configured; otherwise read " + str(path), flush=True)
         if args.demo:
@@ -90,11 +96,13 @@ def main():
         while server.poll() is None:
             if worker is not None and worker.poll() is not None:
                 raise RuntimeError("Collection worker exited")
+            if radar is not None and radar.poll() is not None:
+                raise RuntimeError("Public radar worker exited")
             time.sleep(.5)
     except KeyboardInterrupt:
         return 0
     finally:
-        for proc in (worker, server):
+        for proc in (radar, worker, server):
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 try:
