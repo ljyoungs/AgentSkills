@@ -8,14 +8,14 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import ForeignKey, Integer, JSON, String, Text, and_, func, or_, select
+from sqlalchemy import ForeignKey, Integer, JSON, String, Text, and_, cast, func, or_, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from backend.app import Base, Item, ItemInput, ItemOrigin, Source, Feedback
 from backend.collection import FeedJob, FeedRun, FeedInput, FeedEntry
 from backend.public_radar import RadarRule, RadarRun, fetch_candidates
 from backend.quality import assess
-from backend.workflow_rules import canonical_identity, needs_edit, publication_issues, stage, PENDING_PREFIXES
+from backend.workflow_rules import canonical_identity, needs_edit, publication_issues, stage, PENDING_PREFIXES, SUMMARY_WHITESPACE
 
 class IntakeRecord(Base):
     __tablename__ = "intake_records"
@@ -39,9 +39,15 @@ def identity_hash(url):
 def ensure_index(engine):
     # Backfill URL identities only. Never fabricate original material or acquisition dates.
     with Session(engine) as s:
-        stmt=select(Item.id,ItemOrigin.source_url).outerjoin(ItemOrigin,ItemOrigin.item_id==Item.id).outerjoin(IntakeRecord,IntakeRecord.item_id==Item.id).where(IntakeRecord.item_id.is_(None))
-        for item_id,url in s.execute(stmt).all():
-            s.add(IntakeRecord(item_id=item_id,channel="legacy",canonical_hash=identity_hash(url),original=None,first_seen_at=None,changed_at=None))
+        stmt=select(Item.id,ItemOrigin.source_url,IntakeRecord).outerjoin(ItemOrigin,ItemOrigin.item_id==Item.id).outerjoin(IntakeRecord,IntakeRecord.item_id==Item.id)
+        for item_id,url,record in s.execute(stmt).all():
+            key=identity_hash(url)
+            if record is None:
+                s.add(IntakeRecord(item_id=item_id,channel="legacy",canonical_hash=key,original=None,first_seen_at=None,changed_at=None))
+            elif record.canonical_hash!=key:
+                # Identity rules may be corrected between versions. Only repair
+                # this derived index; preserve snapshots, timestamps and status.
+                record.canonical_hash=key
         s.commit()
 
 def snapshot(s,item,data,channel=None,raw=None):
@@ -80,6 +86,46 @@ def version(s,item,source):
     payload["source_url"]=origin.source_url if origin else None
     payload["source_rights"]=[source.allow_preview,source.allow_member,source.rights_note] if source else None
     return hashlib.sha256(json.dumps(payload,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+
+def review_condition(s,item,source):
+    """Capture the reviewed state for a conditional write, including rights/origin.
+
+    Comparing a digest before an ORM write alone leaves a read/write race. Keep
+    the condition in the UPDATE itself so a concurrent editor cannot be lost.
+    No revision column or historical-data migration is required.
+    """
+    conditions=[getattr(Item,c.name)==getattr(item,c.name) for c in Item.__table__.columns
+                if not isinstance(c.type,JSON)]
+    # PostgreSQL's JSON type has no equality operator. Compare its stored text,
+    # preserving legacy whitespace/key order rather than reserializing the JSON.
+    stored=s.execute(select(cast(Item.tags,Text),cast(Item.resources,Text)).where(Item.id==item.id)).first()
+    if stored is None or json.loads(stored[0])!=item.tags or json.loads(stored[1])!=item.resources:
+        return and_(*conditions,False)
+    conditions.extend((cast(Item.tags,Text)==stored[0],cast(Item.resources,Text)==stored[1]))
+    if source is None:
+        return and_(*conditions,False)
+    conditions.append(select(Source.id).where(Source.id==item.source_id,
+        Source.allow_preview==source.allow_preview,Source.allow_member==source.allow_member,
+        Source.rights_note==source.rights_note).exists())
+    origin=s.get(ItemOrigin,item.id)
+    origin_query=select(ItemOrigin.item_id).where(ItemOrigin.item_id==item.id)
+    conditions.append(origin_query.where(ItemOrigin.source_url==origin.source_url).exists()
+                      if origin else ~origin_query.exists())
+    return and_(*conditions)
+
+def reviewed_write(s,item,condition,values):
+    with s.no_autoflush:
+        result=s.execute(update(Item).where(condition).values(**values)
+                         .execution_options(synchronize_session=False))
+    if result.rowcount!=1:
+        return False
+    s.refresh(item)
+    return True
+
+def pending_summary():
+    cleaned=func.ltrim(Item.summary,SUMMARY_WHITESPACE)
+    return or_(func.trim(Item.summary,SUMMARY_WHITESPACE)=="",
+               *[cleaned.startswith(x,autoescape=True) for x in PENDING_PREFIXES])
 
 def row_view(s,item,source,record):
     original=record.original if record else None
@@ -135,7 +181,7 @@ def register_workflow(app,db,admin,store_item):
     @app.get("/admin/workflow/overview",dependencies=guard)
     def overview(s:Session=Depends(db)):
         now=int(time.time())
-        pending=or_(func.trim(Item.summary)=="",*[func.ltrim(Item.summary).startswith(x,autoescape=True) for x in PENDING_PREFIXES])
+        pending=pending_summary()
         def count(model,*conds):
             return s.scalar(select(func.count()).select_from(model).where(*conds)) or 0
         organized=count(Item,Item.status=="draft",pending)
@@ -168,7 +214,7 @@ def register_workflow(app,db,admin,store_item):
     @app.get("/admin/workflow/queue",dependencies=guard)
     def queue(phase:Literal["all","organize","review","published","withdrawn"]="all",limit:int=Query(20,ge=1,le=50),
               offset:int=Query(0,ge=0),q:str=Query("",max_length=200),s:Session=Depends(db)):
-        pending=or_(func.trim(Item.summary)=="",*[func.ltrim(Item.summary).startswith(x,autoescape=True) for x in PENDING_PREFIXES])
+        pending=pending_summary()
         stmt=select(Item,Source,IntakeRecord).join(Source,Item.source_id==Source.id).outerjoin(IntakeRecord,IntakeRecord.item_id==Item.id)
         if phase in {"organize","review"}:
             stmt=stmt.where(Item.status=="draft",pending if phase=="organize" else ~pending)
@@ -201,13 +247,12 @@ def register_workflow(app,db,admin,store_item):
         i=s.get(Item,item_id)
         if not i or i.status!="draft":
             raise HTTPException(409,"Only existing drafts may be edited in the queue")
-        if version(s,i,s.get(Source,i.source_id))!=data.version:
-            raise HTTPException(409,"Record changed; refresh before saving")
         if needs_edit(data.summary):
             raise HTTPException(422,"Edited preview is still an unreviewed placeholder")
         raw={c.name:getattr(i,c.name) for c in Item.__table__.columns if c.name not in {"id","status","fingerprint"}}
         origin=s.get(ItemOrigin,i.id)
-        raw.update(source_url=origin.source_url if origin else None,summary=data.summary,category=data.category,tags=data.tags)
+        raw.update(source_url=origin.source_url if origin else None,summary=data.summary,category=data.category,tags=data.tags,
+                   expected_version=data.version)
         result=store_item(ItemInput.model_validate(raw),s)
         s.commit()
         return result
@@ -222,6 +267,7 @@ def register_workflow(app,db,admin,store_item):
             if not i or i.status!="draft":
                 results.append({"id":ref.id,"status":"blocked","issues":["仅允许发布现有草稿"]});continue
             src=s.get(Source,i.source_id)
+            condition=review_condition(s,i,src)
             issues=publication_issues(i,src)
             if version(s,i,src)!=ref.version:
                 issues.append("内容或来源权限已变化，请重新审核")
@@ -231,8 +277,10 @@ def register_workflow(app,db,admin,store_item):
             if issues:
                 results.append({"id":ref.id,"status":"blocked","issues":issues})
             else:
-                i.status="published"
-                results.append({"id":ref.id,"status":"published","issues":[]})
+                if reviewed_write(s,i,condition,{"status":"published"}):
+                    results.append({"id":ref.id,"status":"published","issues":[]})
+                else:
+                    results.append({"id":ref.id,"status":"blocked","issues":["审核期间内容或来源权限已变化，请刷新后重试"]})
         s.commit()
         return {"published":sum(r["status"]=="published" for r in results),"items":results}
 

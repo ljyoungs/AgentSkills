@@ -7,15 +7,25 @@ from urllib.parse import urlsplit
 
 import httpx
 
+LOCAL_API_HOSTS = ('localhost', '127.0.0.1', '::1')
+
 
 def api_base(value):
     url = urlsplit(value)
-    local = url.hostname in ('localhost', '127.0.0.1', '::1')
+    local = url.hostname in LOCAL_API_HOSTS
     if not url.hostname or url.username or url.password or url.query or url.fragment:
         raise ValueError('Invalid API base URL')
     if url.scheme != 'https' and not (local and url.scheme == 'http'):
         raise ValueError('Use HTTPS except for a local development server')
     return value.rstrip('/')
+
+
+def api_client(base, **options):
+    """Connect directly to loopback; retain proxy/CA settings for remote APIs."""
+    base = api_base(base)
+    return httpx.Client(base_url=base,
+                        trust_env=urlsplit(base).hostname not in LOCAL_API_HOSTS,
+                        **options)
 
 
 def main():
@@ -46,7 +56,7 @@ def main():
     headers = {'Authorization': 'Bearer ' + token} if token else {}
     base = api_base(os.environ.get('RADAR_API_URL', 'http://127.0.0.1:8000'))
     try:
-        with httpx.Client(base_url=base, headers=headers, timeout=30, follow_redirects=False) as client:
+        with api_client(base, headers=headers, timeout=30, follow_redirects=False) as client:
             cmd = a.command
             if cmd == 'list':
                 params = {k: getattr(a, k) for k in ('q', 'category', 'kind', 'sort', 'limit', 'offset', 'has_tutorial') if getattr(a, k) is not None}

@@ -1,13 +1,11 @@
 """Run authorized RSS collection jobs in a separate operator process."""
 import argparse
-import ipaddress
 import os
-import socket
 import time
-from urllib.parse import urlsplit
 import httpx
 from radar import api_base
 from radar_ops import enrich
+from worker_heartbeat import WorkerHeartbeat
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -64,20 +62,23 @@ def main():
         if all(os.environ.get(k) for k in ("RADAR_LLM_BASE_URL", "RADAR_LLM_API_KEY", "RADAR_LLM_MODEL")):
             model = httpx.Client(base_url=api_base(os.environ["RADAR_LLM_BASE_URL"]), timeout=30,
                                  follow_redirects=False, headers={"Authorization": "Bearer "+os.environ["RADAR_LLM_API_KEY"]})
-        with httpx.Client(base_url=base, timeout=15, follow_redirects=False,
-                          headers={"Authorization":"Bearer "+os.environ["RADAR_ADMIN_TOKEN"]}) as c:
+        token = os.environ["RADAR_ADMIN_TOKEN"]
+        with httpx.Client(base_url=base, timeout=15, follow_redirects=False, trust_env=False,
+                          headers={"Authorization":"Bearer "+token}) as c, \
+                WorkerHeartbeat(base, token, "rss") as heartbeat:
             had_failure = False
             while True:
                 try:
-                    request(c,"POST","/admin/workflow/pulse/rss",{"phase":"busy"})
-                    result = run_one(c, ai_client=model)
-                    request(c,"POST","/admin/workflow/pulse/rss",{"phase":"idle"})
+                    heartbeat.set_phase("busy")
+                    try:
+                        result = run_one(c, ai_client=model)
+                    finally:
+                        heartbeat.set_phase("idle")
                     if result:
                         print("run", result["id"], result["status"], "imported", result["imported"], "unchanged", result["unchanged"], "failed", result["failed"], flush=True)
                         had_failure |= result["status"] != "success"
                         continue
                     if a.once:
-                        request(c,"POST","/admin/workflow/pulse/rss",{"phase":"stopped"})
                         return int(had_failure)
                 except Exception as exc:
                     print("worker error:", type(exc).__name__, flush=True)

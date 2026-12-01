@@ -23,7 +23,7 @@ class BrowserSmoke(unittest.TestCase):
                 sock.bind(("127.0.0.1",0))
                 port=sock.getsockname()[1]
             token="synthetic-browser-operator-key"
-            env={**os.environ,"RADAR_ADMIN_TOKEN":token,"RADAR_DATABASE_URL":"sqlite:///"+(root/"test.db").as_posix(),"RADAR_RESOURCE_DIR":str(root/"resources")}
+            env={**os.environ,"RADAR_ADMIN_TOKEN":token,"RADAR_DATABASE_URL":"sqlite:///"+(root/"test.db").as_posix(),"RADAR_RESOURCE_DIR":str(root/"resources"),"RADAR_DISABLE_NETWORK":"1"}
             base=f"http://127.0.0.1:{port}"
             proc=subprocess.Popen([sys.executable,"-m","uvicorn","backend.app:app","--host","127.0.0.1","--port",str(port)],cwd=Path(__file__).resolve().parents[1],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             try:
@@ -40,7 +40,7 @@ class BrowserSmoke(unittest.TestCase):
                     else:
                         self.fail("Backend did not start")
                 with sync_playwright() as p:
-                    browser=p.chromium.launch(headless=True)
+                    browser=p.chromium.launch(headless=True, executable_path=os.environ.get("RADAR_BROWSER_EXECUTABLE") or None)
                     try:
                         page=browser.new_page()
                         errors=[]

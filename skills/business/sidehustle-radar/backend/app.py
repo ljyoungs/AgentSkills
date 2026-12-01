@@ -97,6 +97,7 @@ class ResourceInput(BaseModel):
         return self
 
 class ItemInput(BaseModel):
+    expected_version: str | None = Field(default=None, min_length=64, max_length=64, exclude=True)
     source_id: int
     external_id: str = Field(min_length=1, max_length=500)
     source_url: HttpUrl | None = None
@@ -129,6 +130,7 @@ class ReviewInput(BaseModel):
 
 class StatusInput(BaseModel):
     status: Literal["draft", "published", "withdrawn"]
+    version: str | None = Field(default=None, min_length=64, max_length=64)
 
 def digest(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
@@ -150,7 +152,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.6.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.6.1", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -222,21 +224,36 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
 
     def store_item(data: ItemInput, s: Session, *, channel=None, raw=None):
         """Upsert without committing: caller owns the transaction."""
-        if s.get(Source, data.source_id) is None:
+        source=s.get(Source,data.source_id)
+        if source is None:
             raise HTTPException(404, "Unknown source")
         item = s.scalar(select(Item).where(Item.source_id == data.source_id, Item.external_id == data.external_id))
         vals = data.model_dump(mode="json")
         source_url = vals.pop("source_url")
         origin = s.get(ItemOrigin, item.id) if item is not None else None
         fp = digest(" ".join((data.content or data.title + " " + data.summary).split()).casefold())
+        from backend.workflow import review_condition, reviewed_write, version
+        condition=None
+        if data.expected_version is not None:
+            if item is None:
+                raise HTTPException(409,"Record changed; refresh before saving")
+            condition=review_condition(s,item,source)
+            if version(s,item,source)!=data.expected_version:
+                raise HTTPException(409,"Record changed; refresh before saving")
         if item is None:
             item = Item(**vals, status="draft", fingerprint=fp)
         else:
             if all(getattr(item, k) == v for k, v in vals.items()) and (origin.source_url if origin else None) == source_url:
+                if condition is not None and not reviewed_write(s,item,condition,{"status":item.status}):
+                    raise HTTPException(409,"Record changed during review; refresh before saving")
                 return {"id": item.id, "status": item.status, "unchanged": True, "duplicate_ids": []}
-            for k, v in vals.items():
-                setattr(item, k, v)
-            item.status = "draft"; item.fingerprint = fp
+            if condition is not None:
+                if not reviewed_write(s,item,condition,{**vals,"status":"draft","fingerprint":fp}):
+                    raise HTTPException(409,"Record changed during review; refresh before saving")
+            else:
+                for k, v in vals.items():
+                    setattr(item, k, v)
+                item.status = "draft"; item.fingerprint = fp
         s.add(item); s.flush()
         if source_url:
             if origin is None:
@@ -267,20 +284,29 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         if not x:
             raise HTTPException(404, "Unknown item")
         origin = s.get(ItemOrigin, x.id)
+        from backend.workflow import version
         return {**{c.name: getattr(x, c.name) for c in Item.__table__.columns},
-                "source_url": origin.source_url if origin else None}
+                "source_url": origin.source_url if origin else None,
+                "version": version(s,x,s.get(Source,x.source_id))}
 
     @app.put("/admin/intelligence/{item_id}/status", dependencies=[Depends(admin)])
     def set_status(item_id: int, data: StatusInput, s: Session = Depends(db)):
         item = s.get(Item, item_id)
         if not item:
             raise HTTPException(404, "Unknown item")
+        from backend.workflow import review_condition, reviewed_write, version
+        source=s.get(Source,item.source_id)
+        condition=review_condition(s,item,source)
+        if data.version is not None and version(s,item,source)!=data.version:
+            raise HTTPException(409,"Record changed; refresh before changing status")
         if data.status == "published":
             from backend.workflow_rules import publication_issues
-            issues=publication_issues(item,s.get(Source,item.source_id))
+            issues=publication_issues(item,source)
             if issues:
                 raise HTTPException(409,"；".join(issues))
-        item.status = data.status; s.commit()
+        if not reviewed_write(s,item,condition,{"status":data.status}):
+            raise HTTPException(409,"Record changed during review; refresh before changing status")
+        s.commit()
         return {"status": data.status}
 
     @app.post("/admin/users", dependencies=[Depends(admin)], status_code=201)

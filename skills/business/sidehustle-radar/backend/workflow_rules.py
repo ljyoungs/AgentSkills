@@ -3,6 +3,8 @@ import re
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 PENDING_PREFIXES = ("来源摘录（待审核）：", "仅有公开标题；", "资料包待审核：")
+# SQLite/PostgreSQL trim only spaces by default; match Python str.strip here.
+SUMMARY_WHITESPACE = " \t\n\r\v\f\x1c\x1d\x1e\x1f\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
 
 
 def canonical_identity(value):
@@ -13,6 +15,8 @@ def canonical_identity(value):
         host = (p.hostname or "").lower()
         if p.scheme not in {"http", "https"} or not host or p.username or p.password:
             return ""
+        if p.port not in (None, 443 if p.scheme == "https" else 80):
+            return "url:" + urlunsplit((p.scheme, p.netloc.lower(), p.path, p.query, p.fragment))
         path = p.path.rstrip("/")
         if host in {"v2ex.com", "www.v2ex.com", "cn.v2ex.com"}:
             match = re.fullmatch(r"/t/(\d+)", path)

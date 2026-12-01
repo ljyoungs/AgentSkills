@@ -248,8 +248,10 @@ def register_radar(app, db, admin, store_item):
             for row in rows:
                 meta=row["meta"]
                 data={k:v for k,v in row.items() if k!="meta"}
-                # Same provider record across rules or across configured source aliases is one candidate.
-                existing=s.scalar(select(Item.id).where(Item.external_id==data["external_id"]).limit(1))
+                # Preserve the source and its permissions. Cross-source matches
+                # become duplicate candidates for review, never automatic merges.
+                existing=s.scalar(select(Item.id).where(Item.source_id==rule.source_id,
+                                  Item.external_id==data["external_id"]).limit(1))
                 if existing is not None:
                     skipped+=1
                     result={"id":existing,"status":"existing"}

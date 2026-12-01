@@ -55,6 +55,10 @@ class CollectionTest(unittest.TestCase):
         data.update(content="Existing authorized fixture",has_tutorial=True,kind="project",
                     resources=[{"name":"sample","url":"https://example.com/file","deliverable":False}])
         self.assertEqual(self.c.put("/admin/intelligence",json=data).status_code,200)
+        # Attaching a document does not review an unchanged source excerpt.
+        self.assertEqual(self.c.put(path+"/status",json={"status":"published"}).status_code,409)
+        data["summary"]="Reviewed description of the authorized fixture"
+        self.assertEqual(self.c.put("/admin/intelligence",json=data).status_code,200)
         self.assertEqual(self.c.put(path+"/status",json={"status":"published"}).status_code,200)
         self.assertEqual(self.c.put("/admin/collection/jobs",json=self.job).status_code,200)
         self.assertEqual(run_one(self.c,fetch=lambda url: RSS.replace(b"Preview",b"Changed preview"))["status"],"success")
@@ -64,6 +68,9 @@ class CollectionTest(unittest.TestCase):
         self.assertTrue(updated["has_tutorial"])
         self.assertEqual(updated["resources"][0]["name"],"sample")
         self.assertEqual(updated["kind"],"project")
+        context=self.c.get(f"/admin/workflow/items/{item['id']}/context").json()
+        self.assertEqual(context["stage"],"organize")
+        self.assertEqual(context["original"]["summary"],"Changed preview")
 
     def test_lease_and_failure(self):
         claim=self.c.post("/admin/collection/claim").json()

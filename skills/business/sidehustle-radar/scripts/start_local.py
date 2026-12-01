@@ -41,6 +41,8 @@ def main():
         parser.error("Use a port from 1024 to 65535")
     if args.demo and (args.worker or args.radar):
         parser.error("Demo mode never starts an external network worker")
+    if args.worker and not os.environ.get("RADAR_FEED_HOSTS", "").strip():
+        parser.error("Configure RADAR_FEED_HOSTS before starting worker")
     os.chdir(PACKAGE)
     folder = PACKAGE / ".radar-local" / ("demo" if args.demo else "research" if args.starter else "dev")
     token, path = load_token(folder)
@@ -95,8 +97,6 @@ def main():
                 response.raise_for_status()
                 print("Real-source editorial index:",response.json(),flush=True)
         if args.worker:
-            if not env.get("RADAR_FEED_HOSTS", "").strip():
-                raise ValueError("Configure RADAR_FEED_HOSTS before starting worker")
             worker = subprocess.Popen([sys.executable, "scripts/radar_worker.py"], env=env, cwd=PACKAGE)
         if args.radar:
             radar = subprocess.Popen([sys.executable, "scripts/public_radar_worker.py"], env=env, cwd=PACKAGE)

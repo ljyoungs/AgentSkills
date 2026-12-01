@@ -12,7 +12,7 @@ import httpx
 from defusedxml import ElementTree as ET
 from pydantic import BaseModel, Field
 
-from radar import api_base
+from radar import api_base, api_client
 
 class TextExtractor(HTMLParser):
     def __init__(self):
@@ -132,7 +132,7 @@ def main():
         else:
             base = api_base(os.environ.get('RADAR_API_URL', 'http://127.0.0.1:8000'))
             failures = 0
-            with httpx.Client(base_url=base, timeout=30, follow_redirects=False,
+            with api_client(base, timeout=30, follow_redirects=False,
                               headers={'Authorization':'Bearer '+os.environ['RADAR_ADMIN_TOKEN']}) as c:
                 for index, row in enumerate(rows):
                     try:

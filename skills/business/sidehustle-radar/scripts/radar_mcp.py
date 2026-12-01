@@ -2,7 +2,7 @@
 import os
 import httpx
 from mcp.server.fastmcp import FastMCP
-from radar import api_base
+from radar import api_base, api_client
 
 mcp = FastMCP("sidehustle-radar")
 
@@ -11,7 +11,7 @@ def call(method, path, *, params=None, data=None):
     token = os.environ.get("RADAR_USER_TOKEN")
     headers = {"Authorization": "Bearer "+token} if token else {}
     try:
-        with httpx.Client(base_url=base, headers=headers, timeout=30, follow_redirects=False) as c:
+        with api_client(base, headers=headers, timeout=30, follow_redirects=False) as c:
             r = c.request(method, path, params=params, json=data)
             if r.is_error or r.is_redirect:
                 return {"status": r.status_code, "detail": "需要有效会员" if r.status_code==403 else "请求失败或内容不存在"}
