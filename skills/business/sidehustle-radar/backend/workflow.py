@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import ForeignKey, Integer, JSON, String, Text, and_, cast, func, or_, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from backend.app import Base, Item, ItemInput, ItemOrigin, Source, Feedback
+from backend.app import Base, Item, ItemEvidence, ItemInput, ItemOrigin, Source, Feedback
 from backend.collection import FeedJob, FeedRun, FeedInput, FeedEntry
 from backend.public_radar import RadarRule, RadarRun, fetch_candidates
 from backend.quality import assess
@@ -84,6 +84,9 @@ def version(s,item,source):
     payload={c.name:getattr(item,c.name) for c in Item.__table__.columns}
     origin=s.get(ItemOrigin,item.id)
     payload["source_url"]=origin.source_url if origin else None
+    evidence = s.get(ItemEvidence, item.id)
+    if evidence and evidence.note:
+        payload["evidence"] = evidence.note
     payload["source_rights"]=[source.allow_preview,source.allow_member,source.rights_note] if source else None
     return hashlib.sha256(json.dumps(payload,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
@@ -111,6 +114,10 @@ def review_condition(s,item,source):
     origin_query=select(ItemOrigin.item_id).where(ItemOrigin.item_id==item.id)
     conditions.append(origin_query.where(ItemOrigin.source_url==origin.source_url).exists()
                       if origin else ~origin_query.exists())
+    evidence = s.get(ItemEvidence, item.id)
+    note_query = select(ItemEvidence.item_id).where(ItemEvidence.item_id == item.id)
+    conditions.append(note_query.where(ItemEvidence.note == evidence.note).exists()
+                      if evidence else ~note_query.exists())
     return and_(*conditions)
 
 def reviewed_write(s,item,condition,values):
@@ -132,6 +139,11 @@ def row_view(s,item,source,record):
     raw=original or {}
     q=assess(raw.get("title",item.title),raw.get("summary",item.summary),
              "github" if item.external_id.startswith("github:") else "")
+    # A discovery excerpt may end before the operating detail used to select it.
+    captured = raw.get("meta") if record and record.channel == "discovery" else None
+    if isinstance(captured, dict) and captured.get("review_hint"):
+        q.update({k:captured[k] for k in ("relevance","reasons","review_hint","review_priority") if k in captured})
+        q.update(accepted=True,rejected_reason="")
     public_channel=bool(record and record.channel in {"subscription","discovery"})
     return {"id":item.id,"title":item.title,"summary":item.summary,"category":item.category,"kind":item.kind,
             "status":item.status,"stage":stage(item.status,item.summary),"source_id":item.source_id,"source":source.name,
@@ -237,6 +249,8 @@ def register_workflow(app,db,admin,store_item):
         out["original"]=rec.original if rec else None
         out["rights"]={"allow_preview":src.allow_preview,"allow_member":src.allow_member,"note":src.rights_note}
         out["source_url"]=(o.source_url if (o:=s.get(ItemOrigin,i.id)) else None)
+        evidence = s.get(ItemEvidence, i.id)
+        out["evidence"] = evidence.public_note() if evidence else None
         out["duplicates"]=[{"id":x.id,"title":x.title,"status":x.status} for x in s.scalars(select(Item).where(Item.id.in_(out["duplicate_ids"])))]
         return out
 

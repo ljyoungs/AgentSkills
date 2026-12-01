@@ -53,6 +53,9 @@ class CollectionTest(unittest.TestCase):
         for key in ("id","status","fingerprint"):
             data.pop(key)
         data.update(content="Existing authorized fixture",has_tutorial=True,kind="project",
+                    evidence={"payment":"not_established","attribution":"Test operator",
+                              "finding":"The fixture describes a price.","caveat":"No orders are documented.",
+                              "checked_on":"2026-11-30"},
                     resources=[{"name":"sample","url":"https://example.com/file","deliverable":False}])
         self.assertEqual(self.c.put("/admin/intelligence",json=data).status_code,200)
         # Attaching a document does not review an unchanged source excerpt.
@@ -67,6 +70,7 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(updated["content"],"Existing authorized fixture")
         self.assertTrue(updated["has_tutorial"])
         self.assertEqual(updated["resources"][0]["name"],"sample")
+        self.assertEqual(updated["evidence"]["payment"],"not_established")
         self.assertEqual(updated["kind"],"project")
         context=self.c.get(f"/admin/workflow/items/{item['id']}/context").json()
         self.assertEqual(context["stage"],"organize")

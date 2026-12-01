@@ -21,17 +21,18 @@ class SourcePackTest(unittest.TestCase):
         c=self.c
         self.assertEqual(c.get("/admin/starter/catalog").status_code,401)
         d=c.get("/admin/starter/catalog",headers=A).json()
-        self.assertEqual(d["count"],21)
-        self.assertEqual(len({x["url"] for x in d["items"]}),21)
+        self.assertEqual(d["count"],32)
+        self.assertEqual(d["reviewed"],20)
+        self.assertEqual(len({x["url"] for x in d["items"]}),d["count"])
         with patch.dict(os.environ,{"RADAR_LOCAL_RESEARCH":"0"}):
             self.assertEqual(c.post("/admin/starter/import",headers=A,json={"local_publish":True}).status_code,403)
         with patch.dict(os.environ,{"RADAR_LOCAL_RESEARCH":"1"}):
             result=c.post("/admin/starter/import",headers=A,json={"local_publish":True}).json()
-            self.assertEqual(result,{"new":21,"existing":0,"published":21})
+            self.assertEqual(result,{"new":d["count"],"existing":0,"published":d["count"]})
             public=c.get("/intelligence?limit=100").json()
-            self.assertEqual(public["total"],21)
+            self.assertEqual(public["total"],d["count"])
             self.assertTrue(all(not x["has_full_content"] and not x["has_tutorial"] for x in public["items"]))
-            self.assertEqual(c.post("/admin/starter/import",headers=A,json={"local_publish":True}).json()["existing"],21)
+            self.assertEqual(c.post("/admin/starter/import",headers=A,json={"local_publish":True}).json()["existing"],d["count"])
 
     def test_presets_and_old_data_review(self):
         c=self.c

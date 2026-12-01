@@ -136,7 +136,8 @@ def fetch_candidates(rule, client=None, now=None):
                             summary="来源摘录（待审核）："+clean(x.get("description"),180),
                             source_url="https://github.com/"+fullname,category="软件开发",kind="signal",
                             tags=["GitHub","商业应用线索",*quality["reasons"]],published_at=max(0,stamp(x.get("created_at"))),
-                            meta={"stars":x.get("stargazers_count"),"updated_at":x.get("pushed_at"),"license":(x.get("license") or {}).get("spdx_id"),"relevance":quality["relevance"],"evidence":quality["evidence"],"reasons":quality["reasons"]})
+                            meta={"stars":x.get("stargazers_count"),"updated_at":x.get("pushed_at"),"license":(x.get("license") or {}).get("spdx_id"),"relevance":quality["relevance"],"evidence":quality["evidence"],"reasons":quality["reasons"],
+                                  "review_priority":quality["review_priority"],"review_hint":quality["review_hint"]})
                 except (httpx.HTTPError,ValueError,TypeError,KeyError):
                     partial+=1
         else:
@@ -174,8 +175,9 @@ def fetch_candidates(rule, client=None, now=None):
                     summary=("来源摘录（待审核）："+clean(x.get("text"),180)) if x.get("text") else "仅有公开标题；请查阅来源并整理真实项目简介。",
                     source_url="https://news.ycombinator.com/item?id="+str(x["id"]),category=quality["category"],kind=quality["kind"],
                     tags=["Hacker News",*quality["reasons"],"未独立核实"],published_at=ts,
-                    meta={"points":x.get("score"),"comments":x.get("descendants"),"relevance":quality["relevance"],"reasons":quality["reasons"],"evidence":quality["evidence"]})
-        return sorted(rows.values(),key=lambda row:(row["meta"].get("relevance",0),row["published_at"]),reverse=True)[:rule.limit],fetched,partial
+                    meta={"points":x.get("score"),"comments":x.get("descendants"),"relevance":quality["relevance"],"reasons":quality["reasons"],"evidence":quality["evidence"],
+                          "review_priority":quality["review_priority"],"review_hint":quality["review_hint"]})
+        return sorted(rows.values(),key=lambda row:(row["meta"]["review_priority"],row["meta"]["relevance"],row["published_at"]),reverse=True)[:rule.limit],fetched,partial
     finally:
         if owns:
             c.close()

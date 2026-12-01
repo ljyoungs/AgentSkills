@@ -1,16 +1,18 @@
 """Radar core: reviewed imports, server-side access control and feedback."""
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import time
 from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, HttpUrl, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, cast, create_engine, func, or_, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
@@ -49,6 +51,46 @@ class ItemOrigin(Base):
     __tablename__ = "item_origins"
     item_id: Mapped[int] = mapped_column(ForeignKey("intelligence.id"), primary_key=True)
     source_url: Mapped[str] = mapped_column(Text)
+
+class ItemEvidence(Base):
+    """A reviewed public note. A cleared row also prevents re-seeding it."""
+    __tablename__ = "item_evidence"
+    item_id: Mapped[int] = mapped_column(ForeignKey("intelligence.id"), primary_key=True)
+    payment: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    def public_note(self):
+        if self.note is None:
+            return None
+        return {**json.loads(self.note), "payment_label": PAYMENT_LABELS[self.payment]}
+
+Payment = Literal["customer_reported", "test_only", "no_sales_reported",
+                  "platform_payout", "crowdfunding", "not_established"]
+PAYMENT_LABELS = {
+    "customer_reported": "作者披露客户付费", "test_only": "原文仅披露自测单",
+    "no_sales_reported": "作者披露阶段内零收入", "platform_payout": "作者披露平台结算",
+    "crowdfunding": "作者披露众筹款", "not_established": "客户付款依据不足",
+}
+
+class EvidenceNote(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    payment: Payment
+    attribution: str = Field(min_length=2, max_length=100)
+    finding: str = Field(min_length=5, max_length=600)
+    caveat: str = Field(min_length=5, max_length=600)
+    checked_on: date
+    supporting_url: HttpUrl | None = None
+    supporting_fact: str | None = Field(default=None, min_length=3, max_length=300)
+
+    @model_validator(mode="after")
+    def support(self):
+        if self.checked_on > datetime.now(timezone(timedelta(hours=8))).date():
+            raise ValueError("The recorded source review date is in the future")
+        if bool(self.supporting_url) != bool(self.supporting_fact):
+            raise ValueError("Record both the supporting URL and the fact it supports")
+        if self.supporting_url and (self.supporting_url.scheme != "https" or self.supporting_url.username or self.supporting_url.password):
+            raise ValueError("Use a public HTTPS supporting URL without credentials")
+        return self
 
 class User(Base):
     __tablename__ = "users"
@@ -101,6 +143,7 @@ class ItemInput(BaseModel):
     source_id: int
     external_id: str = Field(min_length=1, max_length=500)
     source_url: HttpUrl | None = None
+    evidence: EvidenceNote | None = None
     title: str = Field(min_length=1, max_length=300)
     summary: str = Field(min_length=1, max_length=2000)
     content: str = Field(default="", max_length=300000)
@@ -115,6 +158,8 @@ class ItemInput(BaseModel):
     def origin(self):
         if self.source_url and (self.source_url.username or self.source_url.password):
             raise ValueError("Source URL must not contain credentials")
+        if self.evidence and not self.source_url:
+            raise ValueError("An editorial evidence note requires the original item URL")
         return self
 
 class FeedbackInput(BaseModel):
@@ -152,7 +197,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.6.1", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.7.0", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -190,13 +235,14 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     def eligible_resources(item, source):
         return [(i, r) for i, r in enumerate(item.resources) if source.allow_member and r.get("deliverable")]
 
-    def preview(s, item, source):
+    def preview(s, item, source, evidence):
         score, count = s.execute(select(func.avg(Feedback.rating), func.count(Feedback.id)).where(
             Feedback.item_id == item.id, Feedback.approved.is_(True))).one()
         origin = s.get(ItemOrigin, item.id)
         return {"id": item.id, "title": item.title, "summary": item.summary, "category": item.category,
                 "kind": item.kind, "tags": item.tags, "published_at": item.published_at,
                 "website_path": "/?id="+str(item.id),
+                "evidence": evidence.public_note() if evidence and origin else None,
                 "source": source.name, "source_url": origin.source_url if origin else source.public_url,
                 "source_url_kind": "item" if origin else ("source_homepage" if source.public_url else None),
                 "has_tutorial": bool(source.allow_member and item.has_tutorial and (item.content or eligible_resources(item, source))),
@@ -228,9 +274,18 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         if source is None:
             raise HTTPException(404, "Unknown source")
         item = s.scalar(select(Item).where(Item.source_id == data.source_id, Item.external_id == data.external_id))
-        vals = data.model_dump(mode="json")
+        vals = data.model_dump(mode="json", exclude={"evidence"})
         source_url = vals.pop("source_url")
         origin = s.get(ItemOrigin, item.id) if item is not None else None
+        old_url = origin.source_url if origin else None
+        record = s.get(ItemEvidence, item.id) if item is not None else None
+        old_note = record.note if record else None
+        # Older import clients omit this field. Keep the note only on its original URL.
+        new_note = old_note if old_url == source_url else None
+        if "evidence" in data.model_fields_set:
+            new_note = data.evidence.model_dump_json() if data.evidence else None
+        if old_note and new_note == old_note and old_url != source_url:
+            raise HTTPException(422, "Review the evidence against the new source URL first")
         fp = digest(" ".join((data.content or data.title + " " + data.summary).split()).casefold())
         from backend.workflow import review_condition, reviewed_write, version
         condition=None
@@ -240,10 +295,12 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             condition=review_condition(s,item,source)
             if version(s,item,source)!=data.expected_version:
                 raise HTTPException(409,"Record changed; refresh before saving")
+        elif item is not None and old_note != new_note:
+            condition = review_condition(s, item, source)
         if item is None:
             item = Item(**vals, status="draft", fingerprint=fp)
         else:
-            if all(getattr(item, k) == v for k, v in vals.items()) and (origin.source_url if origin else None) == source_url:
+            if all(getattr(item, k) == v for k, v in vals.items()) and old_url == source_url and old_note == new_note:
                 if condition is not None and not reviewed_write(s,item,condition,{"status":item.status}):
                     raise HTTPException(409,"Record changed during review; refresh before saving")
                 return {"id": item.id, "status": item.status, "unchanged": True, "duplicate_ids": []}
@@ -255,6 +312,12 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
                     setattr(item, k, v)
                 item.status = "draft"; item.fingerprint = fp
         s.add(item); s.flush()
+        if new_note != old_note:
+            if record is None:
+                record = ItemEvidence(item_id=item.id)
+            record.note = new_note
+            record.payment = data.evidence.payment if new_note else None
+            s.add(record)
         if source_url:
             if origin is None:
                 origin = ItemOrigin(item_id=item.id, source_url=source_url)
@@ -284,9 +347,11 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         if not x:
             raise HTTPException(404, "Unknown item")
         origin = s.get(ItemOrigin, x.id)
+        evidence = s.get(ItemEvidence, x.id)
         from backend.workflow import version
         return {**{c.name: getattr(x, c.name) for c in Item.__table__.columns},
                 "source_url": origin.source_url if origin else None,
+                "evidence": json.loads(evidence.note) if evidence and evidence.note else None,
                 "version": version(s,x,s.get(Source,x.source_id))}
 
     @app.put("/admin/intelligence/{item_id}/status", dependencies=[Depends(admin)])
@@ -334,12 +399,17 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
                kind: Literal["project", "case", "signal"] | None = None,
                sort: Literal["latest", "score"] = "latest", limit: int = Query(20, ge=1, le=100),
                has_tutorial: bool | None = None, source_id: int | None = None,
+               evidence: Literal["reviewed"] | Payment | None = None,
                offset: int = Query(0, ge=0), s: Session = Depends(db), u=Depends(user)):
-        stmt = select(Item, Source).join(Source, Item.source_id == Source.id).where(
+        stmt = select(Item, Source, ItemEvidence).join(Source, Item.source_id == Source.id).outerjoin(
+            ItemEvidence, ItemEvidence.item_id == Item.id).where(
             Item.status == "published", Source.allow_preview.is_(True))
+        if evidence:
+            stmt = stmt.where(ItemEvidence.payment.is_not(None) if evidence == "reviewed" else ItemEvidence.payment == evidence)
         if q:
             stmt = stmt.where(or_(func.lower(Item.title).contains(q.lower(), autoescape=True),
                                   func.lower(Item.summary).contains(q.lower(), autoescape=True),
+                                  func.lower(ItemEvidence.note).contains(q.lower(), autoescape=True),
                                   func.lower(Item.category).contains(q.lower(), autoescape=True),
                                   func.lower(cast(Item.tags, String)).contains(q.lower(), autoescape=True)))
         if category:
@@ -358,7 +428,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
                         Feedback.approved.is_(True)).correlate(Item).scalar_subquery()
             stmt = stmt.order_by(func.coalesce(rating, 0).desc())
         stmt = stmt.order_by(Item.published_at.desc(), Item.id.desc())
-        return {"items": [preview(s, i, src) for i, src in s.execute(stmt.offset(offset).limit(limit))],
+        return {"items": [preview(s, i, src, note) for i, src, note in s.execute(stmt.offset(offset).limit(limit))],
                 "limit": limit, "offset": offset, "total": total}
 
     @app.get("/categories")
@@ -370,7 +440,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
 
     @app.get("/intelligence/{item_id}")
     def detail(item_id: int, s: Session = Depends(db), u=Depends(user)):
-        return preview(s, *visible(s, item_id))
+        item, source = visible(s, item_id)
+        return preview(s, item, source, s.get(ItemEvidence, item.id))
 
     @app.get("/intelligence/{item_id}/content")
     def full(item_id: int, s: Session = Depends(db), u=Depends(user)):

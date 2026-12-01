@@ -12,10 +12,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from backend.app import Item, ItemInput, Source
+from backend.app import Item, ItemEvidence, ItemInput, ItemOrigin, Source
 from backend.public_radar import RadarRule, RuleInput
 
 PRESETS = {
+    "v2ex_operations": {"name":"V2EX 接单、摆摊与经营流水","source":"V2EX","provider":"v2ex","url":"https://www.v2ex.com/go/sidehustle","keywords":["营业额","接单","结算","拉新","摆摊"],"days":90,"limit":50,"requires":"公开 JSON Feed；按经营用语发现具体记录，默认停用"},
     "v2ex": {"name":"V2EX 副业与经营复盘","source":"V2EX","provider":"v2ex","url":"https://www.v2ex.com/go/sidehustle","keywords":["副业","收入","成本","复盘","变现"],"days":90,"limit":50,"requires":"公开 JSON Feed；可选 RADAR_V2EX_TOKEN 扩展节点"},
     "hn": {"name":"HN 副业收入及失败案例","source":"Hacker News","provider":"hn_search","url":"https://hn.algolia.com/api","keywords":["side project revenue","paying customers","side hustle","bootstrapped","failed startup"],"days":90,"limit":50,"requires":"公开搜索 API，按实际用途核实许可"},
     "github": {"name":"GitHub 商业应用线索","source":"GitHub","provider":"github","url":"https://github.com","keywords":["micro saas","indie hacker","monetization"],"days":90,"limit":20,"requires":"可选 RADAR_GITHUB_TOKEN；普通开源项目不纳入"},
@@ -38,6 +39,7 @@ def catalog():
     return json.loads(path.read_text(encoding="utf-8"))
 
 def import_catalog(s,store_item,publish=False):
+    from backend.workflow import version
     counts={"new":0,"existing":0,"published":0}
     for x in catalog():
         name="精选 · "+x["source"]
@@ -46,16 +48,30 @@ def import_catalog(s,store_item,publish=False):
             source=Source(name=name,allow_preview=publish,allow_member=False,
                           rights_note="本地研究用公开链接及独立撰写的简短介绍；未复制原文或附件。正式商业使用仍需核查适用条款。")
             s.add(source);s.flush()
-        old=s.scalar(select(Item.id).where(Item.external_id==x["external_id"]).limit(1))
-        if old is not None:
-            counts["existing"]+=1
-            continue
         published_at=int(datetime.fromisoformat(x["date"]).replace(tzinfo=timezone.utc).timestamp()) if x["date"] else 0
         item=ItemInput(source_id=source.id,external_id=x["external_id"],source_url=x["url"],
                        title=x["title"],summary=x["summary"],category=x["category"],
                        kind="signal" if x["tag"] in {"平台政策","风险讨论","MVP验证"} else "case",
                        tags=["真实公开来源索引",x["tag"],"收益未独立核实"],published_at=published_at,
-                       content="",resources=[],has_tutorial=False)
+                       content="",resources=[],has_tutorial=False,evidence=x.get("evidence"))
+        old=s.scalar(select(Item).where(Item.source_id==source.id,Item.external_id==x["external_id"]))
+        if old is not None:
+            counts["existing"]+=1
+            # Upgrade an untouched V0.6.1 index in its existing lifecycle.
+            # Preserve edited records, withdrawn rows, explicitly cleared notes and source rights.
+            if not item.evidence or old.status=="withdrawn" or s.get(ItemEvidence,old.id) is not None:
+                continue
+            if old.status=="published" and not (publish and source.allow_preview):
+                continue
+            fields=item.model_dump(mode="json",exclude={"source_url","evidence"})
+            origin=s.get(ItemOrigin,old.id)
+            if not origin or origin.source_url!=str(item.source_url) or any(getattr(old,k)!=v for k,v in fields.items()):
+                continue
+            status=old.status
+            item.expected_version=version(s,old,source)
+            store_item(item,s)
+            old.status=status
+            continue
         result=store_item(item,s)
         if publish and source.allow_preview:
             s.get(Item,result["id"]).status="published"
@@ -105,7 +121,9 @@ def register_source_pack(app,db,admin,store_item):
 
     @app.get("/admin/starter/catalog",dependencies=guard)
     def starter_catalog():
-        return {"count":len(catalog()),"items":catalog(),"notice":"真实公开来源索引与原创短简介；不含完整教程，不保证收益，不等于已自动采集"}
+        items=catalog()
+        return {"count":len(items),"reviewed":sum(bool(x.get("evidence")) for x in items),"items":items,
+                "notice":"公开链接与原创介绍。已核读条目附原文依据、核读日期及局限。"}
 
     @app.post("/admin/starter/import",dependencies=guard)
     def starter_import(data:StarterInput,s:Session=Depends(db)):

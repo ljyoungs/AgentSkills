@@ -96,6 +96,27 @@ class BrowserWorkflow(unittest.TestCase):
     def nav(self, name):
         self.page.locator("#nav").get_by_role("button", name=name, exact=True).click()
 
+    def test_reviewed_payment_filter_and_original_on_mobile(self):
+        with patch.dict(os.environ, {"RADAR_LOCAL_RESEARCH":"1"}):
+            self.api.post("/admin/starter/import",json={"local_publish":True}).raise_for_status()
+        page=self.page
+        page.set_viewport_size({"width":390,"height":844})
+        page.goto(self.base+"/")
+        page.locator("#evidenceFilter").select_option("test_only")
+        expect(page.locator("#total")).to_have_text("1 条")
+        page.locator("#list .entry").click()
+        expect(page.locator("#detailBody")).to_contain_text("原文仅披露自测单")
+        expect(page.locator("#detailBody")).to_contain_text("3 美元")
+        expect(page.get_by_role("link",name="查看原始情报")).to_have_attribute("href","https://www.v2ex.com/t/1249181")
+        page.locator("#evidenceFilter").select_option("crowdfunding")
+        expect(page.locator("#detailBody")).not_to_contain_text("3 美元")
+        page.locator("#list .entry").filter(has_text="众筹").click()
+        expect(page.locator("#detailBody")).to_contain_text("6,291")
+        expect(page.get_by_role("link",name="补充来源",exact=False)).to_have_attribute(
+            "href","https://www.kickstarter.com/projects/lostdutchman/the-wyrd-of-stromgard")
+        self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+        self.assertEqual(self.errors,[])
+
     def test_subscription_to_published_site(self):
         page = self.page
         self.evidence("workflow-home-empty.png")
@@ -140,12 +161,19 @@ class BrowserWorkflow(unittest.TestCase):
         reviewed = "合成验收项目：介绍订阅软件的经营过程。该条只验证产品工作流，不是实际收入案例。"
         page.locator("#itemSummary").fill(reviewed)
         page.locator("#itemKind").select_option("case")
+        page.locator("#evidenceEditor summary").click()
+        page.locator("#notePayment").select_option("not_established")
+        page.locator("#noteAttribution").fill("合成测试作者")
+        page.locator("#noteFinding").fill("测试材料只提供服务报价。")
+        page.locator("#noteCaveat").fill("合成材料没有已付款记录。")
+        page.locator("#noteChecked").fill("2026-11-30")
         page.get_by_role("button", name="保存草稿", exact=True).click()
         expect(page.locator("#itemState")).to_have_text("待审核")
         page.locator("#backToQueue").click()
         page.get_by_role("button", name="原文对照", exact=True).click()
         expect(page.locator("#contextOriginal")).to_contain_text("用于验收的合成摘录")
-        expect(page.locator("#contextSummary")).to_have_text(reviewed)
+        expect(page.locator("#contextSummary")).to_contain_text(reviewed)
+        expect(page.locator("#contextSummary")).to_contain_text("测试材料只提供服务报价。")
         page.locator("#queueTable input[data-queue-id]").check()
         page.get_by_role("button", name="审核发布已勾选", exact=True).click()
         expect(page.locator("#status")).to_contain_text("已发布 1 条")

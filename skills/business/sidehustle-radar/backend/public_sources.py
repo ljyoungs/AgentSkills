@@ -64,6 +64,7 @@ def fetch_extended(rule,client=None,now=None):
                            "source_url":url,"category":q["category"],"kind":q["kind"],
                            "tags":[rule.provider,*q["reasons"],"未独立核实"],
                            "published_at":ts,"meta":{**(metadata or {}),"relevance":q["relevance"],
+                                                   "review_priority":q["review_priority"],"review_hint":q["review_hint"],
                                                    "reasons":q["reasons"],"evidence":q["evidence"]}}
     try:
         if rule.provider=="hn_search":
@@ -156,7 +157,7 @@ def fetch_extended(rule,client=None,now=None):
                               {"public_metrics":h.get("public_metrics",{})})
         else:
             raise ValueError("Unsupported public source")
-        ordered=sorted(rows.values(),key=lambda x:(x["meta"]["relevance"],x["published_at"]),reverse=True)
+        ordered=sorted(rows.values(),key=lambda x:(x["meta"]["review_priority"],x["meta"]["relevance"],x["published_at"]),reverse=True)
         return ordered[:rule.limit],fetched,failures
     finally:
         if owns:

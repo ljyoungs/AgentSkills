@@ -88,7 +88,7 @@ class FinishInput(BaseModel):
     error: str = Field(default="", max_length=200)
 
 def raw_fingerprint(item):
-    return hashlib.sha256(json.dumps(item.model_dump(mode="json"), sort_keys=True,
+    return hashlib.sha256(json.dumps(item.model_dump(mode="json", exclude={"evidence"}), sort_keys=True,
                                      ensure_ascii=False).encode()).hexdigest()
 
 def job_view(j):
@@ -108,7 +108,7 @@ def register_collection(app, db, admin, store_item):
         return run, job
 
     def check_raw(raw, job):
-        if raw.source_id != job.source_id or raw.content or raw.resources or raw.has_tutorial:
+        if raw.source_id != job.source_id or raw.content or raw.resources or raw.has_tutorial or raw.evidence:
             raise HTTPException(422, "RSS ingestion is restricted to source previews")
 
     def seen(s, job, raw):
@@ -175,8 +175,8 @@ def register_collection(app, db, admin, store_item):
         run, job = active_run(s, run_id, data.token)
         check_raw(data.raw, job)
         check_raw(data.processed, job)
-        raw = data.raw.model_dump(mode="json")
-        processed = data.processed.model_dump(mode="json")
+        raw = data.raw.model_dump(mode="json", exclude={"evidence"})
+        processed = data.processed.model_dump(mode="json", exclude={"evidence"})
         changed = {key for key in raw if raw[key] != processed[key]}
         if changed - {"summary", "category", "tags"} or (changed and not job.allow_ai):
             raise HTTPException(422, "Only approved summary, category and tags may be enriched")
@@ -189,11 +189,11 @@ def register_collection(app, db, admin, store_item):
         # Preserve the last observed raw input. A successful re-fetch of identical
         # input never overwrites manually edited or published intelligence.
         existing = s.scalar(select(Item).where(Item.source_id == data.raw.source_id, Item.external_id == data.raw.external_id))
-        candidate = data.processed
+        candidate = ItemInput.model_validate(processed)
         if existing:
             # RSS contains previews, not full tutorials. A changed feed must not erase
             # an operator\'s existing full content or attached resources.
-            candidate = ItemInput.model_validate({**candidate.model_dump(mode="json"),
+            candidate = ItemInput.model_validate({**processed,
                                                  "content": existing.content, "resources": existing.resources,
                                                  "has_tutorial": existing.has_tutorial, "kind": existing.kind})
         from backend.quality import assess

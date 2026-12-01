@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/ljyoungs/AgentSkills",
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "categories": [
     {
       "id": "content-creation",
@@ -100,8 +100,8 @@
       "activation_name": "sidehustle-radar",
       "category": "business",
       "path": "skills/business/sidehustle-radar",
-      "version": "0.6.1",
-      "description": "统一获取、整理与审核发布的多源副业情报中心，网站及Skill共享权限",
+      "version": "0.7.0",
+      "description": "多源副业情报中心，网页与 Skill 可按原文披露的付款依据筛选案例、回查出处与局限",
       "license": "MIT",
       "distribution": "standalone",
       "requirements": [
@@ -109,7 +109,7 @@
         "可访问的副业雷达 API",
         "会员内容需要有效的用户令牌"
       ],
-      "validation_scope": "V0.6.1隔离SQLite/API、真实本地浏览器闭环与390px布局、并发版本与权限、旧结构数据库保留验证、worker心跳及仓库回归；外部来源/模型使用合成响应，未验收PostgreSQL和生产环境"
+      "validation_scope": "V0.7.0 公开来源核读及固定样本回放、SQLite 旧研究库升级、浏览器审核与移动端筛选、CLI/stdio MCP 同库查询；付款与成本按来源归属，未验证经营者账本"
     }
   ]
 }
