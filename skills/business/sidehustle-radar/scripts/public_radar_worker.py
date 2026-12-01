@@ -10,9 +10,12 @@ def main():
                       timeout=180,follow_redirects=False,trust_env=False) as c:
         while True:
             try:
+                pulse=c.post("/admin/workflow/pulse/radar",json={"phase":"idle"});pulse.raise_for_status()
                 r=c.get("/admin/radar/due");r.raise_for_status()
                 for rule_id in r.json():
+                    c.post("/admin/workflow/pulse/radar",json={"phase":"busy"}).raise_for_status()
                     result=c.post("/admin/radar/rules/"+str(rule_id)+"/run")
+                    c.post("/admin/workflow/pulse/radar",json={"phase":"idle"}).raise_for_status()
                     if result.is_success:
                         x=result.json()
                         print("radar",rule_id,x["status"],"new",x["imported"],flush=True)

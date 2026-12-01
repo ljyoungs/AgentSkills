@@ -7,33 +7,11 @@ import time
 from urllib.parse import urlsplit
 import httpx
 from radar import api_base
-from radar_ops import parse_feed, enrich
-
-def allowed_feed(url):
-    p = urlsplit(url)
-    allowed = {x.strip().lower() for x in os.environ.get("RADAR_FEED_HOSTS", "").split(",") if x.strip()}
-    if p.scheme != "https" or p.hostname not in allowed or p.username or p.password or p.port not in (None, 443):
-        raise ValueError("Feed host is not explicitly authorized")
-    # Reject obvious private/local destinations. Deploy the worker with network
-    # egress controls as well: DNS can change between this check and connection.
-    ips = {ipaddress.ip_address(x[4][0]) for x in socket.getaddrinfo(p.hostname, 443, type=socket.SOCK_STREAM)}
-    if not ips or any(not ip.is_global for ip in ips):
-        raise ValueError("Non-public feed destination")
-    return url
-
-def fetch_feed(url):
-    payload = bytearray()
-    started = time.monotonic()
-    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as c:
-        with c.stream("GET", allowed_feed(url)) as response:
-            response.raise_for_status()
-            for chunk in response.iter_bytes():
-                if time.monotonic()-started > 60:
-                    raise TimeoutError("Feed time limit")
-                payload.extend(chunk)
-                if len(payload) > 5*1024*1024:
-                    raise ValueError("Feed size limit")
-    return bytes(payload)
+from radar_ops import enrich
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from backend.feed_support import parse_feed, fetch_feed, allowed_feed
 
 def request(c, method, path, data=None):
     response = c.request(method, path, json=data)
@@ -91,12 +69,15 @@ def main():
             had_failure = False
             while True:
                 try:
+                    request(c,"POST","/admin/workflow/pulse/rss",{"phase":"busy"})
                     result = run_one(c, ai_client=model)
+                    request(c,"POST","/admin/workflow/pulse/rss",{"phase":"idle"})
                     if result:
                         print("run", result["id"], result["status"], "imported", result["imported"], "unchanged", result["unchanged"], "failed", result["failed"], flush=True)
                         had_failure |= result["status"] != "success"
                         continue
                     if a.once:
+                        request(c,"POST","/admin/workflow/pulse/rss",{"phase":"stopped"})
                         return int(had_failure)
                 except Exception as exc:
                     print("worker error:", type(exc).__name__, flush=True)

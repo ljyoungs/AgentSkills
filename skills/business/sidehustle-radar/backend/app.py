@@ -145,10 +145,12 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     @asynccontextmanager
     async def lifespan(app):
         Base.metadata.create_all(engine)
+        from backend.workflow import ensure_index
+        ensure_index(engine)
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.5.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.6.0", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -218,7 +220,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         return [{"id": x.id, "name": x.name, "allow_preview": x.allow_preview, "allow_member": x.allow_member,
                  "public_url": x.public_url, "rights_note": x.rights_note} for x in s.scalars(select(Source))]
 
-    def store_item(data: ItemInput, s: Session):
+    def store_item(data: ItemInput, s: Session, *, channel=None, raw=None):
         """Upsert without committing: caller owns the transaction."""
         if s.get(Source, data.source_id) is None:
             raise HTTPException(404, "Unknown source")
@@ -244,8 +246,9 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             s.add(origin)
         elif origin:
             s.delete(origin)
-        duplicates = list(s.scalars(select(Item.id).where(Item.fingerprint == fp, Item.id != item.id).limit(20)))
-        return {"id": item.id, "status": item.status, "duplicate_ids": duplicates, "unchanged": False}
+        from backend.workflow import snapshot, duplicates
+        snapshot(s,item,data,channel,raw)
+        return {"id": item.id, "status": item.status, "duplicate_ids": duplicates(s,item), "unchanged": False}
 
     @app.put("/admin/intelligence", dependencies=[Depends(admin)])
     def import_item(data: ItemInput, s: Session = Depends(db)):
@@ -272,12 +275,11 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         item = s.get(Item, item_id)
         if not item:
             raise HTTPException(404, "Unknown item")
-        if data.status == "published" and not s.get(Source, item.source_id).allow_preview:
-            raise HTTPException(409, "Source preview rights not approved")
-        if data.status == "published" and (item.summary.startswith("来源摘录（待审核）：") or item.summary.startswith("仅有公开标题；")):
-            raise HTTPException(409, "Review and replace the source excerpt with an accurate editorial preview before publication")
-        if data.status == "published" and item.has_tutorial and not (item.content or any(r.get("deliverable") for r in item.resources)):
-            raise HTTPException(409, "A tutorial must have existing text or a reviewed deliverable resource")
+        if data.status == "published":
+            from backend.workflow_rules import publication_issues
+            issues=publication_issues(item,s.get(Source,item.source_id))
+            if issues:
+                raise HTTPException(409,"；".join(issues))
         item.status = data.status; s.commit()
         return {"status": data.status}
 
@@ -430,6 +432,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     register_site(app)
     from backend.source_pack import register_source_pack
     register_source_pack(app, db, admin, store_item)
+    from backend.workflow import register_workflow
+    register_workflow(app, db, admin, store_item)
     return app
 
 app = create_app()

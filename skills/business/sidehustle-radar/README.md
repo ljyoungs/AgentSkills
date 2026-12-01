@@ -8,7 +8,7 @@ AI 原生多源副业情报中心。传统网站和 Skill 是统一数据服务�
 
 > 请从 https://github.com/ljyoungs/AgentSkills/tree/main/skills/business/sidehustle-radar 获取完整技能包，按当前客户端支持的方式安装并验证能否发现 sidehustle-radar；先不要访问真实数据或执行付费操作。
 
-合并前开发验证使用分支 feat/sidehustle-radar-v0.1（当前代码版本 V0.5.0），主分支链接在 PR 合并后生效。是否可安装、运行由实际客户端验证；本版本没有假设豆包、WorkBuddy 已经通过联调。
+合并前开发验证使用分支 feat/sidehustle-radar-v0.1（当前代码版本 V0.6.0），主分支链接在 PR 合并后生效。是否可安装、运行由实际客户端验证；本版本没有假设豆包、WorkBuddy 已经通过联调。
 
 ## 使用方式
 
@@ -23,7 +23,7 @@ AI 原生多源副业情报中心。传统网站和 Skill 是统一数据服务�
 - 用户端不需要管理员令牌，不使用自己的模型生成完整教程。
 - 后台开发与验收见 [本地验证手册](docs/LOCAL_VALIDATION.md)。
 
-## 当前能力与边界（V0.5）
+## 当前能力与边界（V0.6）
 
 - FastAPI、SQLAlchemy、人工审核、JSON 批量导入、RSS/Atom 预览及增量采集。
 - 独立 worker 轮询已启用的授权 RSS 任务，记录实际执行结果；原始条目指纹不变时跳过，保留人工修改；变化后重新进入草稿。
@@ -69,3 +69,14 @@ AI 原生多源副业情报中心。传统网站和 Skill 是统一数据服务�
 已在本地以合成样例直接测试 quality.py 和 public_sources.py：8组质量判断，4类来源模拟响应，以及缺少授权和429错误处理；两文件 Git blob SHA 与被测试源码一致。新整库 API 测试、浏览器、实际联网及 PostgreSQL 联调仍需本地完成。
 
 具体操作及各来源接入条件见 [本地验证手册](docs/LOCAL_VALIDATION.md) 和 [参考项目记录](docs/REFERENCES.md)。
+
+## V0.6：统一业务工作台
+
+后台一级导航调整为工作台、数据获取、内容整理、副业情报库、运营管理。启动真实公开索引模式：
+
+    python -m pip install -r requirements.txt
+    python scripts/start_local.py --starter
+
+访问 http://127.0.0.1:8000/ops，使用 .radar-local/research/admin-token.txt（如配置环境变量则使用原值）。工作台显示真实待整理、待审核、用户可见数量；数据获取统一收纳主动发现、订阅更新、文件夹和外部导入。测试获取不保存，正式获取写草稿。RSS 正式获取需要已启动 worker，雷达可手动运行或定时调度。新增订阅向导、最近服务心跳、原始材料快照、统一商业信号复查、同来源 URL 去重、跨来源重复候选、批量 AI 建议预览和审核发布。旧库仅添加两张表并补充原始链接索引；不改原内容、会员、发布状态，不伪造旧记录采集时间。先备份开发库再回归。
+
+详细操作见 [V0.6 业务使用指南](docs/WORKFLOW.md)；验收见 [本地验证手册](docs/LOCAL_VALIDATION.md)。纯规则模块已通过11个 URL 身份、4个阶段和3个发布判断检查；管理页面静态检查通过。完整数据库、浏览器与真实来源联调仍需实际运行，不能宣称生产终版。

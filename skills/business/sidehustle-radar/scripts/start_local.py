@@ -33,7 +33,10 @@ def main():
     modes.add_argument("--starter", action="store_true", help="Use isolated local research database with real public-link editorial index")
     parser.add_argument("--worker", action="store_true", help="Start explicitly configured authorized RSS worker")
     parser.add_argument("--radar", action="store_true", help="Run explicitly enabled public radar rules")
+    parser.add_argument("--collect", action="store_true", help="Start both authorized collection workers")
     args = parser.parse_args()
+    if args.collect:
+        args.worker=args.radar=True
     if not 1024 <= args.port <= 65535:
         parser.error("Use a port from 1024 to 65535")
     if args.demo and (args.worker or args.radar):

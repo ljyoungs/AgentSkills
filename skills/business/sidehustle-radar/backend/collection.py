@@ -4,6 +4,7 @@ Network fetching runs in a separate trusted operator process, never in API reque
 All ingested items remain drafts until reviewed.
 """
 import hashlib
+import os
 import json
 import secrets
 import time
@@ -138,6 +139,8 @@ def register_collection(app, db, admin, store_item):
 
     @app.post("/admin/collection/claim", dependencies=[Depends(admin)])
     def claim(s: Session = Depends(db)):
+        if os.environ.get("RADAR_DISABLE_NETWORK")=="1":
+            raise HTTPException(409,"演示模式禁用外部采集")
         now = int(time.time())
         candidates = list(s.scalars(select(FeedJob.id).where(FeedJob.enabled.is_(True),
                          FeedJob.next_run_at <= now, FeedJob.lease_until <= now).order_by(FeedJob.next_run_at).limit(20)))
@@ -193,13 +196,24 @@ def register_collection(app, db, admin, store_item):
             candidate = ItemInput.model_validate({**candidate.model_dump(mode="json"),
                                                  "content": existing.content, "resources": existing.resources,
                                                  "has_tutorial": existing.has_tutorial, "kind": existing.kind})
-        result = store_item(candidate, s)
+        from backend.quality import assess
+        from backend.workflow import same_origin
+        q=assess(data.raw.title,data.raw.summary)
+        if not job.allow_ai or data.processed.summary==data.raw.summary:
+            candidate=candidate.model_copy(update={"summary":"来源摘录（待审核）："+data.raw.summary[:1900],
+                "category":candidate.category if candidate.category!="未分类" else q["category"],
+                "tags":list(dict.fromkeys(candidate.tags+q["reasons"]))[:30]})
+        duplicate=same_origin(s,data.raw.source_url,job.source_id) if existing is None else None
+        result={"id":duplicate,"status":"existing","unchanged":True} if duplicate else store_item(candidate,s,channel="subscription",raw=raw)
         if not entry:
             entry = FeedEntry(job_id=job.id, external_id=data.raw.external_id, fingerprint=fp, raw=raw)
         else:
             entry.fingerprint, entry.raw = fp, raw
         s.add(entry)
-        s.execute(update(FeedRun).where(FeedRun.id == run.id).values(imported=FeedRun.imported+1))
+        if duplicate:
+            s.execute(update(FeedRun).where(FeedRun.id == run.id).values(unchanged=FeedRun.unchanged+1))
+        else:
+            s.execute(update(FeedRun).where(FeedRun.id == run.id).values(imported=FeedRun.imported+1))
         s.commit()
         return result
 

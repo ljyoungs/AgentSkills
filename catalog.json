@@ -100,8 +100,8 @@
       "activation_name": "sidehustle-radar",
       "category": "business",
       "path": "skills/business/sidehustle-radar",
-      "version": "0.5.0",
-      "description": "多源副业情报扫描与质量筛选、资料导入、网站及Skill会员检索",
+      "version": "0.6.0",
+      "description": "统一获取、整理与审核发布的多源副业情报中心，网站及Skill共享权限",
       "license": "MIT",
       "distribution": "standalone",
       "requirements": [
@@ -109,7 +109,7 @@
         "可访问的副业雷达 API",
         "会员内容需要有效的用户令牌"
       ],
-      "validation_scope": "V0.5 质量模块8组合成测试、4类来源模拟响应及权限/429检查实际通过，源码blob一致；21条真实公开来源索引；整库、浏览器、真实API及支付联调待验收"
+      "validation_scope": "V0.6纯规则模块11项身份、4项阶段、3项发布判断实测；前端JS及DOM静态检查；新增工作流API和浏览器测试待完整回归"
     }
   ]
 }

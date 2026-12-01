@@ -254,8 +254,13 @@ def register_radar(app, db, admin, store_item):
                     skipped+=1
                     result={"id":existing,"status":"existing"}
                 else:
-                    result=store_item(ItemInput(source_id=rule.source_id,**data),s)
-                    inserted+=1
+                    from backend.workflow import same_origin
+                    duplicate=same_origin(s,data.get("source_url"),rule.source_id)
+                    if duplicate is not None:
+                        result={"id":duplicate,"status":"existing"};skipped+=1
+                    else:
+                        result=store_item(ItemInput(source_id=rule.source_id,**data),s,channel="discovery",raw=row)
+                        inserted+=1
                 results.append({"item_id":result["id"],"title":row["title"],"source_url":row["source_url"],"meta":meta,"status":result["status"]})
             record=s.get(RadarRun,run_id)
             record.status="failed" if partial and not fetched else "partial" if partial else "success"
