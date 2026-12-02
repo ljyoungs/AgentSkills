@@ -100,8 +100,8 @@
       "activation_name": "sidehustle-radar",
       "category": "business",
       "path": "skills/business/sidehustle-radar",
-      "version": "0.7.0",
-      "description": "多源副业情报中心，网页与 Skill 可按原文披露的付款依据筛选案例、回查出处与局限",
+      "version": "0.8.0",
+      "description": "副业资源门户、公开资讯、已有教程与会员权限；Skill 作为统一数据检索与网站导流入口",
       "license": "MIT",
       "distribution": "standalone",
       "requirements": [
@@ -109,7 +109,7 @@
         "可访问的副业雷达 API",
         "会员内容需要有效的用户令牌"
       ],
-      "validation_scope": "V0.7.0 公开来源核读及固定样本回放、SQLite 旧研究库升级、浏览器审核与移动端筛选、CLI/stdio MCP 同库查询；付款与成本按来源归属，未验证经营者账本"
+      "validation_scope": "V0.8 新资源门户、真实本地浏览器会员正文/下载、双库筛选及公开封面权限；完整回归记录见包内 docs/DELIVERY_V08.md；未验证真实支付和外部商业授权"
     }
   ]
 }

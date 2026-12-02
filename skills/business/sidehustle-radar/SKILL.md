@@ -58,3 +58,8 @@ description: 通过副业雷达后台检索副业项目、商业案例、机会�
 用户问“有谁付了钱”“失败在哪里”时，用 `list --evidence reviewed` 或 MCP 的 `evidence="reviewed"` 检索。支持 customer_reported（作者披露客户付费）、test_only（自测单）、no_sales_reported（阶段内零收入）、platform_payout（平台结算）、crowdfunding（众筹款）、not_established（已读原文但客户付款依据不足）。省略条件可检索全部。核读记录为空表示尚未整理这项依据。
 
 同时给出信息提供者、付款对象或口径、记录期间、原始条目链接及原文的局限。若有补充来源，注明它具体支持什么。例如可以从项目页查到众筹认缴金额，履约开销仍须归于创作者自述。检索结果不包含的成本、客户数、退款或收入保持未知。
+
+
+## V0.8 资源库入口
+
+查询参数 library=resources / library=news 对应网站的副业项目及公开资讯。CLI 例如 python scripts/radar.py list --library resources --has-tutorial；MCP search_intelligence(library="resources", has_tutorial=true)。列表返回已有公开课程目录（presentation.outline）及同源封面路径，不返回未授权会员正文、附件或后台文件路径。website_path 继续保持 /?id=ID，兼容原客户端。用户提出完整教程要求时先查 has_tutorial；没有结果应如实说明。把可信网站详情链接提供给用户，自身不生成课程内容、不代用户付费。

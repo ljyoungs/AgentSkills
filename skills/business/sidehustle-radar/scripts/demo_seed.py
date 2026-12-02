@@ -51,6 +51,7 @@ def seed(base, admin, folder: Path):
             row=dict(source_id=sid,external_id=ext,title=title,summary=summary,category=category,kind=kind,
                      tags=tags,content="【合成测试正文】用于验证会员权限；不是实际副业教程。" if tutorial else "",
                      has_tutorial=tutorial,published_at=0,
+                     presentation={"outline":["合成测试：正文查看","合成测试：附件权限"]} if tutorial else None,
                      resources=[dict(name="demo-checklist.txt",file="demo-checklist.txt",deliverable=True)] if tutorial else [])
             result=call("PUT","/admin/intelligence",row)
             if ext!="draft-review":

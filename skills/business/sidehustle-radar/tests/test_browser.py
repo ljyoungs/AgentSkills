@@ -49,13 +49,14 @@ class BrowserSmoke(unittest.TestCase):
                         page.goto(base+"/ops")
                         page.locator("#loginToken").fill(token)
                         page.get_by_role("button",name="连接工作台").click()
-                        page.locator("#nav").get_by_role("button",name="数据获取",exact=True).click()
+                        page.locator("#nav").get_by_role("button",name="公开资讯库",exact=True).click()
                         page.get_by_role("button",name="维护来源权限",exact=True).click()
                         page.locator("#sourceName").fill("Synthetic browser source")
                         page.locator("#sourceRights").fill("Synthetic browser fixture only")
                         page.locator("#sourcePreview").check()
                         page.get_by_role("button",name="保存来源").click()
                         page.locator("#sourceTable").get_by_text("Synthetic browser source",exact=True).wait_for()
+                        page.locator("#nav").get_by_role("button",name="内容管理",exact=True).click()
                         page.get_by_role("button",name="副业情报库",exact=True).click()
                         page.locator("#itemSource option").filter(has_text="Synthetic browser source").wait_for(state="attached")
                         page.get_by_role("button",name="新增情报",exact=True).click()
@@ -80,7 +81,10 @@ class BrowserSmoke(unittest.TestCase):
                         browser.close()
             finally:
                 if proc.poll() is None:
-                    proc.terminate()
+                    if os.name == "nt":
+                        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                    else:
+                        proc.terminate()
                     try:
                         proc.wait(timeout=10)
                     except subprocess.TimeoutExpired:

@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import ForeignKey, Integer, JSON, String, Text, and_, cast, func, or_, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from backend.app import Base, Item, ItemEvidence, ItemInput, ItemOrigin, Source, Feedback
+from backend.app import Base, Item, ItemEvidence, ItemInput, ItemOrigin, ItemPresentation, Source, Feedback
 from backend.collection import FeedJob, FeedRun, FeedInput, FeedEntry
 from backend.public_radar import RadarRule, RadarRun, fetch_candidates
 from backend.quality import assess
@@ -87,6 +87,9 @@ def version(s,item,source):
     evidence = s.get(ItemEvidence, item.id)
     if evidence and evidence.note:
         payload["evidence"] = evidence.note
+    presentation = s.get(ItemPresentation, item.id)
+    if presentation and presentation.note:
+        payload["presentation"] = presentation.note
     payload["source_rights"]=[source.allow_preview,source.allow_member,source.rights_note] if source else None
     return hashlib.sha256(json.dumps(payload,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
@@ -118,6 +121,10 @@ def review_condition(s,item,source):
     note_query = select(ItemEvidence.item_id).where(ItemEvidence.item_id == item.id)
     conditions.append(note_query.where(ItemEvidence.note == evidence.note).exists()
                       if evidence else ~note_query.exists())
+    presentation = s.get(ItemPresentation, item.id)
+    presentation_query = select(ItemPresentation.item_id).where(ItemPresentation.item_id == item.id)
+    conditions.append(presentation_query.where(ItemPresentation.note == presentation.note).exists()
+                      if presentation else ~presentation_query.exists())
     return and_(*conditions)
 
 def reviewed_write(s,item,condition,values):

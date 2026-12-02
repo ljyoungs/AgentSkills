@@ -101,7 +101,7 @@ class BrowserWorkflow(unittest.TestCase):
             self.api.post("/admin/starter/import",json={"local_publish":True}).raise_for_status()
         page=self.page
         page.set_viewport_size({"width":390,"height":844})
-        page.goto(self.base+"/")
+        page.goto(self.base+"/legacy")
         page.locator("#evidenceFilter").select_option("test_only")
         expect(page.locator("#total")).to_have_text("1 条")
         page.locator("#list .entry").click()
@@ -120,7 +120,7 @@ class BrowserWorkflow(unittest.TestCase):
     def test_subscription_to_published_site(self):
         page = self.page
         self.evidence("workflow-home-empty.png")
-        self.nav("数据获取")
+        self.nav("公开资讯库")
         page.locator("#goSubscription").click()
         expect(page.locator("#jobEditor")).to_be_hidden()
         page.locator("#wizardName").fill("合成验收订阅")
@@ -145,7 +145,7 @@ class BrowserWorkflow(unittest.TestCase):
         self.nav("工作台")
         expect(page.locator("#recentRuns")).to_contain_text("订阅更新")
         self.evidence("workflow-home-collected.png")
-        self.nav("内容整理")
+        self.nav("内容管理")
         page.locator("#queueStages").get_by_role("button", name="待整理", exact=True).click()
         expect(page.locator("#queueTable")).to_contain_text("合成验收：副业软件订阅经营复盘")
         page.get_by_role("button", name="原文对照", exact=True).click()
@@ -182,7 +182,7 @@ class BrowserWorkflow(unittest.TestCase):
             public = anonymous.get("/intelligence").json()
         self.assertEqual(public["total"], 1)
         self.assertEqual(public["items"][0]["summary"], reviewed)
-        page.goto(self.base + "/")
+        page.goto(self.base + "/legacy")
         page.locator("#list").get_by_text("合成验收：副业软件订阅经营复盘", exact=True).click()
         expect(page.locator("#detailBody")).to_contain_text(reviewed)
         self.evidence("workflow-public-site.png")
@@ -193,7 +193,7 @@ class BrowserWorkflow(unittest.TestCase):
         page.goto(self.base + "/ops")
         page.locator("#loginToken").fill(self.token)
         page.get_by_role("button", name="连接工作台", exact=True).click()
-        self.nav("内容整理")
+        self.nav("内容管理")
         page.locator("#queueStages").get_by_role("button", name="已发布", exact=True).click()
         expect(page.locator("#queueTable")).to_contain_text("合成验收")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
@@ -206,7 +206,7 @@ class BrowserWorkflow(unittest.TestCase):
         source = self.api.put("/admin/sources", json={"name": "Synthetic conflict source", "allow_preview": True, "rights_note": "Synthetic fixture only"}).json()["id"]
         body = {"source_id": source, "external_id": "conflict", "title": "合成验收：并发修改", "summary": "已审核的合成简介", "published_at": 0}
         item = self.api.put("/admin/intelligence", json=body).json()["id"]
-        self.nav("内容整理")
+        self.nav("内容管理")
         self.page.locator("#queueTable input[data-queue-id]").check()
         changed = {**body, "summary": "另一运营者刚修改的合成简介，尚未重新审核"}
         self.assertEqual(self.api.put("/admin/intelligence", json=changed).status_code, 200)

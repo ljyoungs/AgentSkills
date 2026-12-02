@@ -20,9 +20,9 @@ def call(method, path, *, params=None, data=None):
         return {"error": "Backend unavailable or invalid response"}
 
 @mcp.tool()
-def search_intelligence(q: str = "", category: str = "", kind: str = "", sort: str = "latest", limit: int = 20, offset: int = 0, has_tutorial: bool | None = None, evidence: str = ""):
+def search_intelligence(q: str = "", category: str = "", kind: str = "", sort: str = "latest", limit: int = 20, offset: int = 0, has_tutorial: bool | None = None, evidence: str = "", library: str = ""):
     """Search published previews. Evidence: reviewed/customer_reported/test_only/no_sales_reported/platform_payout/crowdfunding/not_established."""
-    return call("GET", "/intelligence", params={k:v for k,v in dict(q=q,category=category,kind=kind,sort=sort,limit=limit,offset=offset,has_tutorial=has_tutorial,evidence=evidence).items() if v!="" and v is not None})
+    return call("GET", "/intelligence", params={k:v for k,v in dict(q=q,category=category,kind=kind,sort=sort,limit=limit,offset=offset,has_tutorial=has_tutorial,evidence=evidence,library=library).items() if v!="" and v is not None})
 
 @mcp.tool()
 def get_categories():

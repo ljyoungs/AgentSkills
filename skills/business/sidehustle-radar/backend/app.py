@@ -52,6 +52,33 @@ class ItemOrigin(Base):
     item_id: Mapped[int] = mapped_column(ForeignKey("intelligence.id"), primary_key=True)
     source_url: Mapped[str] = mapped_column(Text)
 
+class ItemPresentation(Base):
+    """Optional reviewed public resource metadata; existing items need no rewrite."""
+    __tablename__ = "item_presentation"
+    item_id: Mapped[int] = mapped_column(ForeignKey("intelligence.id"), primary_key=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+Library = Literal["resources", "news"]
+
+
+def library_filter(library):
+    resources = or_(Item.kind == "project", Item.has_tutorial.is_(True))
+    return resources if library == "resources" else ~resources
+
+
+class PresentationInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    outline: list[str] = Field(default_factory=list, max_length=80)
+    cover_file: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_outline(self):
+        if any(not line.strip() or len(line)>300 for line in self.outline):
+            raise ValueError("Use actual course-directory entries, at most 300 characters each")
+        return self
+
+
 class ItemEvidence(Base):
     """A reviewed public note. A cleared row also prevents re-seeding it."""
     __tablename__ = "item_evidence"
@@ -144,6 +171,7 @@ class ItemInput(BaseModel):
     external_id: str = Field(min_length=1, max_length=500)
     source_url: HttpUrl | None = None
     evidence: EvidenceNote | None = None
+    presentation: PresentationInput | None = Field(default=None, exclude=True)
     title: str = Field(min_length=1, max_length=300)
     summary: str = Field(min_length=1, max_length=2000)
     content: str = Field(default="", max_length=300000)
@@ -197,7 +225,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.7.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.8.0", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -239,7 +267,13 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         score, count = s.execute(select(func.avg(Feedback.rating), func.count(Feedback.id)).where(
             Feedback.item_id == item.id, Feedback.approved.is_(True))).one()
         origin = s.get(ItemOrigin, item.id)
-        return {"id": item.id, "title": item.title, "summary": item.summary, "category": item.category,
+        meta = s.get(ItemPresentation, item.id)
+        presentation = json.loads(meta.note) if meta and meta.note else {}
+        from backend.portal_assets import resolve_cover
+        cover_path = f"/intelligence/{item.id}/cover" if resolve_cover(root, presentation.get("cover_file")) else None
+        return {"library": "resources" if item.kind == "project" or item.has_tutorial else "news",
+                "presentation": {"outline": presentation.get("outline", []), "cover_path": cover_path},
+                "id": item.id, "title": item.title, "summary": item.summary, "category": item.category,
                 "kind": item.kind, "tags": item.tags, "published_at": item.published_at,
                 "website_path": "/?id="+str(item.id),
                 "evidence": evidence.public_note() if evidence and origin else None,
@@ -280,6 +314,16 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         old_url = origin.source_url if origin else None
         record = s.get(ItemEvidence, item.id) if item is not None else None
         old_note = record.note if record else None
+        meta = s.get(ItemPresentation, item.id) if item is not None else None
+        old_presentation = meta.note if meta else None
+        new_presentation = old_presentation
+        if "presentation" in data.model_fields_set:
+            p = data.presentation
+            if p and p.cover_file:
+                from backend.portal_assets import resolve_cover
+                if resolve_cover(root, p.cover_file) is None:
+                    raise HTTPException(422, "Upload an approved public raster cover first")
+            new_presentation = p.model_dump_json() if p and (p.outline or p.cover_file) else None
         # Older import clients omit this field. Keep the note only on its original URL.
         new_note = old_note if old_url == source_url else None
         if "evidence" in data.model_fields_set:
@@ -295,12 +339,12 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             condition=review_condition(s,item,source)
             if version(s,item,source)!=data.expected_version:
                 raise HTTPException(409,"Record changed; refresh before saving")
-        elif item is not None and old_note != new_note:
+        elif item is not None and (old_note != new_note or old_presentation != new_presentation):
             condition = review_condition(s, item, source)
         if item is None:
             item = Item(**vals, status="draft", fingerprint=fp)
         else:
-            if all(getattr(item, k) == v for k, v in vals.items()) and old_url == source_url and old_note == new_note:
+            if all(getattr(item, k) == v for k, v in vals.items()) and old_url == source_url and old_note == new_note and old_presentation == new_presentation:
                 if condition is not None and not reviewed_write(s,item,condition,{"status":item.status}):
                     raise HTTPException(409,"Record changed during review; refresh before saving")
                 return {"id": item.id, "status": item.status, "unchanged": True, "duplicate_ids": []}
@@ -318,6 +362,11 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             record.note = new_note
             record.payment = data.evidence.payment if new_note else None
             s.add(record)
+        if old_presentation != new_presentation:
+            if meta is None:
+                meta = ItemPresentation(item_id=item.id)
+            meta.note = new_presentation
+            s.add(meta)
         if source_url:
             if origin is None:
                 origin = ItemOrigin(item_id=item.id, source_url=source_url)
@@ -348,10 +397,12 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
             raise HTTPException(404, "Unknown item")
         origin = s.get(ItemOrigin, x.id)
         evidence = s.get(ItemEvidence, x.id)
+        meta = s.get(ItemPresentation, x.id)
         from backend.workflow import version
         return {**{c.name: getattr(x, c.name) for c in Item.__table__.columns},
                 "source_url": origin.source_url if origin else None,
                 "evidence": json.loads(evidence.note) if evidence and evidence.note else None,
+                "presentation": json.loads(meta.note) if meta and meta.note else None,
                 "version": version(s,x,s.get(Source,x.source_id))}
 
     @app.put("/admin/intelligence/{item_id}/status", dependencies=[Depends(admin)])
@@ -399,11 +450,14 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
                kind: Literal["project", "case", "signal"] | None = None,
                sort: Literal["latest", "score"] = "latest", limit: int = Query(20, ge=1, le=100),
                has_tutorial: bool | None = None, source_id: int | None = None,
+               library: Library | None = None,
                evidence: Literal["reviewed"] | Payment | None = None,
                offset: int = Query(0, ge=0), s: Session = Depends(db), u=Depends(user)):
         stmt = select(Item, Source, ItemEvidence).join(Source, Item.source_id == Source.id).outerjoin(
             ItemEvidence, ItemEvidence.item_id == Item.id).where(
             Item.status == "published", Source.allow_preview.is_(True))
+        if library:
+            stmt = stmt.where(library_filter(library))
         if evidence:
             stmt = stmt.where(ItemEvidence.payment.is_not(None) if evidence == "reviewed" else ItemEvidence.payment == evidence)
         if q:
@@ -432,10 +486,12 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
                 "limit": limit, "offset": offset, "total": total}
 
     @app.get("/categories")
-    def categories(s: Session = Depends(db), u=Depends(user)):
-        rows = s.execute(select(Item.category, func.count(Item.id)).join(Source, Item.source_id == Source.id)
-                         .where(Item.status == "published", Source.allow_preview.is_(True))
-                         .group_by(Item.category).order_by(Item.category)).all()
+    def categories(library: Library | None = None, s: Session = Depends(db), u=Depends(user)):
+        stmt = select(Item.category, func.count(Item.id)).join(Source, Item.source_id == Source.id).where(
+            Item.status == "published", Source.allow_preview.is_(True))
+        if library:
+            stmt = stmt.where(library_filter(library))
+        rows = s.execute(stmt.group_by(Item.category).order_by(Item.category)).all()
         return [{"category": category, "count": count} for category, count in rows]
 
     @app.get("/intelligence/{item_id}")
@@ -527,6 +583,8 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
     register_radar(app, db, admin, store_item)
     from backend.site import register_site
     register_site(app)
+    from backend.portal_assets import register_covers
+    register_covers(app, db, admin, visible, root)
     from backend.source_pack import register_source_pack
     register_source_pack(app, db, admin, store_item)
     from backend.workflow import register_workflow

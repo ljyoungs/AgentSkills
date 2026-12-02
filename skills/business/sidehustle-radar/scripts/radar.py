@@ -35,6 +35,7 @@ def main():
     query.add_argument('--q', default='')
     query.add_argument('--category')
     query.add_argument('--kind', choices=['project', 'case', 'signal'])
+    query.add_argument('--library', choices=['resources','news'])
     query.add_argument('--has-tutorial', action='store_true', default=None)
     query.add_argument('--evidence', choices=['reviewed', 'customer_reported', 'test_only',
                        'no_sales_reported', 'platform_payout', 'crowdfunding', 'not_established'])
@@ -61,7 +62,7 @@ def main():
         with api_client(base, headers=headers, timeout=30, follow_redirects=False) as client:
             cmd = a.command
             if cmd == 'list':
-                params = {k: getattr(a, k) for k in ('q', 'category', 'kind', 'sort', 'limit', 'offset', 'has_tutorial', 'evidence') if getattr(a, k) is not None}
+                params = {k: getattr(a, k) for k in ('q', 'category', 'kind', 'sort', 'limit', 'offset', 'has_tutorial', 'evidence', 'library') if getattr(a, k) is not None}
                 r = client.get('/intelligence', params=params)
             elif cmd in ('membership', 'categories'):
                 r = client.get('/' + cmd)

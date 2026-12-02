@@ -1,6 +1,7 @@
 """Exercise the V0.5 SQLite table layout without inventing historical metadata."""
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import time
 import unittest
@@ -18,7 +19,7 @@ class LegacyUpgradeTest(unittest.TestCase):
             resource.mkdir()
             (resource / "fixture.txt").write_text("Synthetic authorized attachment", encoding="utf-8")
             member_until = int(time.time()) + 3600
-            with sqlite3.connect(path) as old:
+            with closing(sqlite3.connect(path)) as old, old:
                 # These are the pre-workflow tables; no intake_records/worker_pulses.
                 old.executescript("""
                     CREATE TABLE sources (id INTEGER PRIMARY KEY, name VARCHAR(160) NOT NULL UNIQUE,
@@ -70,7 +71,7 @@ class LegacyUpgradeTest(unittest.TestCase):
                                      "Synthetic original full text")
                     self.assertEqual(client.get("/intelligence/1/resources/0/download", headers=user).text,
                                      "Synthetic authorized attachment")
-            with sqlite3.connect(path) as upgraded:
+            with closing(sqlite3.connect(path)) as upgraded, upgraded:
                 after = {t: upgraded.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() for t in tables}
                 self.assertEqual(before, after)
                 records = upgraded.execute("SELECT item_id,original,first_seen_at,changed_at FROM intake_records ORDER BY item_id").fetchall()

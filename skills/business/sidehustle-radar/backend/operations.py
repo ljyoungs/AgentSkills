@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from backend.app import Feedback, Item, ItemInput, Source, User, digest
+from backend.app import Feedback, Item, ItemInput, Source, User, digest, Library, library_filter
 from backend.collection import FeedEntry, FeedJob, FeedRun
 
 MAX_UPLOAD = 50 * 1024 * 1024
@@ -30,6 +30,8 @@ def register_operations(app, db, admin, store_item, root):
         now = int(time.time())
         return {
             "items": count(s, Item),
+            "resource_projects": count(s, Item, library_filter("resources")),
+            "public_news": count(s, Item, library_filter("news")),
             "published": count(s, Item, Item.status == "published"),
             "draft": count(s, Item, Item.status == "draft"),
             "withdrawn": count(s, Item, Item.status == "withdrawn"),
@@ -49,7 +51,7 @@ def register_operations(app, db, admin, store_item, root):
     @app.get("/admin/library", dependencies=guard)
     def library(q: str = Query("", max_length=200), status: Literal["draft", "published", "withdrawn"] | None = None,
                 source_id: int | None = None, kind: Literal["project", "case", "signal"] | None = None,
-                category: str | None = None, limit: int = Query(20, ge=1, le=100),
+                category: str | None = None, library: Library | None = None, limit: int = Query(20, ge=1, le=100),
                 offset: int = Query(0, ge=0), s: Session = Depends(db)):
         stmt = select(Item, Source.name).join(Source, Item.source_id == Source.id)
         if q:
@@ -59,6 +61,8 @@ def register_operations(app, db, admin, store_item, root):
             stmt = stmt.where(Item.status == status)
         if source_id:
             stmt = stmt.where(Item.source_id == source_id)
+        if library:
+            stmt = stmt.where(library_filter(library))
         if kind:
             stmt = stmt.where(Item.kind == kind)
         if category:

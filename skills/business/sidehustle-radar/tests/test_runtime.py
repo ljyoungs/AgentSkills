@@ -112,7 +112,10 @@ class HeartbeatTest(unittest.TestCase):
                     self.assertNotEqual(rss["status"], "recent")
                     self.assertEqual(client.get("/admin/collection/runs").json(), [])
             finally:
-                server.terminate()
+                if os.name == "nt" and server.poll() is None:
+                    subprocess.run(["taskkill", "/PID", str(server.pid), "/T", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                else:
+                    server.terminate()
                 try:
                     server.wait(timeout=10)
                 except subprocess.TimeoutExpired:

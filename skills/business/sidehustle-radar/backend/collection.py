@@ -108,7 +108,7 @@ def register_collection(app, db, admin, store_item):
         return run, job
 
     def check_raw(raw, job):
-        if raw.source_id != job.source_id or raw.content or raw.resources or raw.has_tutorial or raw.evidence:
+        if raw.source_id != job.source_id or raw.content or raw.resources or raw.has_tutorial or raw.evidence or raw.presentation:
             raise HTTPException(422, "RSS ingestion is restricted to source previews")
 
     def seen(s, job, raw):
