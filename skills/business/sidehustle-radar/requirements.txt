@@ -7,3 +7,5 @@ defusedxml>=0.7,<1
 psycopg[binary]>=3.2,<4
 pypdf>=5,<7
 python-docx>=1.1,<2
+markdown-it-py>=4,<5
+nh3>=0.3,<0.4

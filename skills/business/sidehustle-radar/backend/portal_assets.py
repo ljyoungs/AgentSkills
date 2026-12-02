@@ -4,6 +4,7 @@ import secrets
 from pathlib import Path
 
 from fastapi import Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 
 MAX_COVER = 5 * 1024 * 1024
@@ -33,9 +34,20 @@ def resolve_cover(root, relative):
         return None
 
 
+class ReadingPreviewInput(BaseModel):
+    content: str = Field(max_length=300000)
+
+
 def register_covers(app, db, admin, visible, root):
     from backend.app import ItemPresentation
     import json
+
+    @app.post("/admin/portal/reading-preview", dependencies=[Depends(admin)])
+    def preview_reading(data: ReadingPreviewInput):
+        from backend.reader import reading_view
+        # No attachment access in unsaved editor previews; members see only
+        # published, approved attachments through the ordinary resource route.
+        return reading_view(0, data.content, [])
 
     @app.post("/admin/portal/covers", dependencies=[Depends(admin)], status_code=201)
     async def stage_cover(request: Request, filename: str = Query(min_length=1, max_length=200)):

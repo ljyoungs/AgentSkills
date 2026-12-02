@@ -225,7 +225,7 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="SideHustle Radar", version="0.8.0", lifespan=lifespan)
+    app = FastAPI(title="SideHustle Radar", version="0.8.1", lifespan=lifespan)
 
     def db():
         with Session(engine) as s:
@@ -500,12 +500,16 @@ def create_app(database_url=None, admin_token=None, resource_dir=None):
         return preview(s, item, source, s.get(ItemEvidence, item.id))
 
     @app.get("/intelligence/{item_id}/content")
-    def full(item_id: int, s: Session = Depends(db), u=Depends(user)):
+    def full(item_id: int, render: bool = False, s: Session = Depends(db), u=Depends(user)):
         member(u)
         i, src = visible(s, item_id)
         if not src.allow_member or not i.content:
             raise HTTPException(404, "No deliverable content")
-        return {"id": i.id, "content": i.content, "has_tutorial": i.has_tutorial}
+        result = {"id": i.id, "content": i.content, "has_tutorial": i.has_tutorial}
+        if render:
+            from backend.reader import reading_view
+            result["reading"] = reading_view(i.id, i.content, eligible_resources(i, src))
+        return result
 
     @app.get("/intelligence/{item_id}/resources")
     def resources(item_id: int, s: Session = Depends(db), u=Depends(user)):
