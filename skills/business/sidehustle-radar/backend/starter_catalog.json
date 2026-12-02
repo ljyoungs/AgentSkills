@@ -1,0 +1,470 @@
+[
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1228385",
+    "title": "AI 财经情报工具：有付费仍未覆盖成本",
+    "category": "AI副业",
+    "date": "2026-07-19",
+    "summary": "作者业余开发付费新闻分析产品，复盘获客、服务器和模型费用；自述累计会员收入低于投入，适合研究订阅服务的成本边界。",
+    "url": "https://www.v2ex.com/t/1228385",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "customer_reported",
+      "attribution": "产品作者 matrace",
+      "finding": "作者在四个月复盘中披露累计会员收入 1,600 元。29 个会员席位包含赠送，服务器、模型和数据接口都有支出。",
+      "caveat": "付费人数、退款额和净利润未披露。年付服务器与累计接口支出所覆盖的期间不同。",
+      "checked_on": "2026-12-02",
+      "supporting_url": "https://www.v2ex.com/t/1210161",
+      "supporting_fact": "同一作者的较早发帖可核对产品已公开发布，收入数字来自后来的复盘。"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1249181",
+    "title": "开源 AI 语音工具的商业化上线复盘",
+    "category": "AI副业",
+    "date": "2026-10-15",
+    "summary": "作者分享将开源语音工具改造为线上付费服务的过程，重点是合规、上游维护和退款撤权；首笔款为作者自己的测试单且已退款，不代表真实客户收入。",
+    "url": "https://www.v2ex.com/t/1249181",
+    "tag": "MVP验证",
+    "evidence": {
+      "payment": "test_only",
+      "attribution": "产品作者 itzhouq",
+      "finding": "作者用自己的信用卡付了 3 美元，随后退款，并观察到账户权益被收回。",
+      "caveat": "这笔交易只能说明收款和退款流程跑通。文中没有提供外部客户的付款记录。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1247400",
+    "title": "自助洗车店：设备运营与淡旺季",
+    "category": "本地与实体服务",
+    "date": "2026-10-09",
+    "summary": "店主复盘自助洗车经营，仍需日常清洁、高峰维护和新客引导，雨季影响需求。可用于研究线下服务的运营成本。",
+    "url": "https://www.v2ex.com/t/1247400",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "门店经营者 hydyy",
+      "finding": "作者称保洁每天到店 4 至 5 次，高峰期仍要维护秩序和指导新客。评论中作者把场地列为主要成本。",
+      "caveat": "作者没有公开租金金额。仅凭到店情况和排名无法计算每单毛利或回本周期。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1251754",
+    "title": "二手电动车回收：库存和资金风险",
+    "category": "本地与实体服务",
+    "date": "2026-10-26",
+    "summary": "讨论一项二手车回收合作方案，尚未证明成功。重点是库存周转、合作资金透明度、车辆合法来源及合规风险，不作为投资建议。",
+    "url": "https://www.v2ex.com/t/1251754",
+    "tag": "风险讨论",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "拟参与合作的发帖人",
+      "finding": "发帖人描述了对方提出的 4 万元备货出资方案，并指出已有车辆待售、货源和销量都不确定。",
+      "caveat": "这是参与前的询问。预估单车价差、拟出资金额均不能计为该发帖人的已实现利润。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1237785",
+    "title": "短视频创作者：流量回落与平台签约",
+    "category": "内容创作",
+    "date": "2026-08-28",
+    "summary": "创作者回顾走红后的流量回落及广告、平台激励和签约收入结构。经营数据均为作者自述；案例适合研究流量依赖与收入稳定性。",
+    "url": "https://www.v2ex.com/t/1237785",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "customer_reported",
+      "attribution": "创作者经营复盘",
+      "finding": "作者称其自媒体收入约七成来自通过 B 站接到的广告，并另行说明了签约后的播放激励口径。",
+      "caveat": "广告商付款和平台播放激励是两种收入。帖子未公开合同、完整流水或创作成本。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1232613",
+    "title": "小红书低粉丝阶段的变现尝试",
+    "category": "内容创作",
+    "date": "2026-08-07",
+    "summary": "作者记录短期内容账号实验，称粉丝很少时已有小额收入。金额和变现路径仍需进一步核实，不能外推为收益预期。",
+    "url": "https://www.v2ex.com/t/1232613",
+    "tag": "小额验证",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "账号运营者自述",
+      "finding": "作者称运营 11 天、积累 12 个粉丝并取得 14.5 的收益。",
+      "caveat": "主帖没有交代这笔钱由谁支付、如何结算，也无法由这一次尝试推算月收入。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1224995",
+    "title": "AI 视频号原创内容：流量与收入落差",
+    "category": "内容创作",
+    "date": "2026-07-05",
+    "summary": "作者发布原创 AI 视频并讨论收益较低、平台违规处罚后流量下降的问题；适合研究制作成本和平台依赖。",
+    "url": "https://www.v2ex.com/t/1224995",
+    "tag": "失败复盘"
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1226988",
+    "title": "下班后众包配送：以时间换收入",
+    "category": "本地与实体服务",
+    "date": "2026-07-13",
+    "summary": "作者分享业余时段在多个配送平台接单的收入记录；收入为自述，尚未扣除车辆、时间及其他成本。",
+    "url": "https://www.v2ex.com/t/1226988",
+    "tag": "实操经验",
+    "evidence": {
+      "payment": "platform_payout",
+      "attribution": "兼职配送员 Aimozar",
+      "finding": "作者列出四个平台的配送收入，并在回复中写到一笔申诉后仍扣款的订单。家人的接单收入单列。",
+      "caveat": "各平台金额是作者记录，未提供汇总在线工时、车辆折旧以及完整费用。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1222973",
+    "title": "AI 小说与短剧：生成成本及创作门槛",
+    "category": "内容创作",
+    "date": "2026-06-26",
+    "summary": "讨论者比较 AI 内容质量、工具费用和创作经验，评论中既有少量收益尝试，也有停止投入的经历。属于风险与需求讨论而非完整教程。",
+    "url": "https://www.v2ex.com/t/1222973",
+    "tag": "风险讨论",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "正在考察项目的发帖人",
+      "finding": "发帖人询问 AI 小说与短剧能否带来稳定收入，并提到生成质量与模型费用之间的取舍。",
+      "caveat": "主帖表达的是考察中的疑问，未披露发帖人收到过客户付款。评论里的他人经历须另行核对。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1251862",
+    "title": "自由职业一年：电商、内容和接单的组合尝试",
+    "category": "知识与技能服务",
+    "date": null,
+    "summary": "作者比较跨境电商、公众号及软件接单三条路线，自述整体仍未覆盖生活成本。重点是现金流、稳定客户和试错成本。",
+    "url": "https://www.v2ex.com/t/1251862",
+    "tag": "失败复盘"
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1185947",
+    "title": "小程序与软件接单的长期副业复盘",
+    "category": "软件开发",
+    "date": "2026-01-15",
+    "summary": "作者回顾小程序收入、平台规则调整后的项目终止以及接单市场变化；适合观察平台依赖和订单来源风险。",
+    "url": "https://www.v2ex.com/t/1185947",
+    "tag": "经营复盘"
+  },
+  {
+    "source": "Hacker News",
+    "external_id": "hn:46523277",
+    "title": "垂直招聘信息站：流量转介与按点击结算",
+    "category": "软件开发",
+    "date": null,
+    "summary": "HN 讨论中一位经营者分享远程人力资源招聘信息站，通过向招聘聚合服务转介流量获得收入；经营者自述数据未独立核实。",
+    "url": "https://news.ycombinator.com/item?id=46523277",
+    "tag": "商业案例"
+  },
+  {
+    "source": "Hacker News",
+    "external_id": "hn:49417766",
+    "title": "2026 副业收入交流：从小额收入到零收入",
+    "category": "商业认知",
+    "date": null,
+    "summary": "公开讨论汇集不同副业尝试及评论，包括未获得收入的情况。适合比较商业模式、个人资源差异与幸存者偏差；不是单一项目或收益证明。",
+    "url": "https://news.ycombinator.com/item?id=49417766",
+    "tag": "社区案例集"
+  },
+  {
+    "source": "Hacker News",
+    "external_id": "hn:42373343",
+    "title": "历史案例：表格插件、垂直应用与知识产品",
+    "category": "软件开发",
+    "date": "2024-12-10",
+    "summary": "历史 HN 讨论中有经营者自述表格财务插件、运动教练应用及技术书籍的变现经历，也谈到接口成本和失败项目；需核查现状。",
+    "url": "https://news.ycombinator.com/item?id=42373343",
+    "tag": "历史案例"
+  },
+  {
+    "source": "YouTube 官方",
+    "external_id": "youtube:shopping-20260325",
+    "title": "YouTube Shopping：较小创作者的联盟推广入口",
+    "category": "内容创作",
+    "date": "2026-03-25",
+    "summary": "官方宣布扩大购物联盟计划的覆盖范围，符合资格的合作伙伴计划创作者可通过商品推荐探索佣金收入。地区和最新资格需再核对。",
+    "url": "https://blog.youtube/creator-and-artist-stories/youtube-shopping-expansion-500-subscribers/",
+    "tag": "平台政策",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "YouTube 官方公告",
+      "finding": "公告说明符合条件的合作伙伴计划创作者可以通过商品标记参与联盟推广，并提到 500 订阅者的范围。",
+      "caveat": "公告记录的是准入规则，没有个人订单或佣金。参与地区、频道条件及试点差异应按帮助页核对。",
+      "checked_on": "2026-12-02",
+      "supporting_url": "https://support.google.com/youtube/answer/13376398?hl=en",
+      "supporting_fact": "官方帮助页列出频道和地区等适用条件。"
+    }
+  },
+  {
+    "source": "YouTube 官方",
+    "external_id": "youtube:creator-business-20260605",
+    "title": "创作者的店铺、会员和内容收入组合",
+    "category": "内容创作",
+    "date": "2026-06-05",
+    "summary": "官方创作者访谈展示购物、会员与短视频工具如何辅助经营个人品牌。属于平台选取的案例，不代表普遍收益。",
+    "url": "https://blog.youtube/creator-and-artist-stories/youtube-creators-full-time-business-tools/",
+    "tag": "平台案例"
+  },
+  {
+    "source": "Shopify 官方",
+    "external_id": "shopify:pixie-faire",
+    "title": "数字商品历史案例：把纸样转为下载产品",
+    "category": "电商与数字商品",
+    "date": null,
+    "summary": "平台历史访谈中的经营者将服装制作纸样变为可下载的数字商品，减少实体交付瓶颈。案例较早，应重新研究当前竞争与授权。",
+    "url": "https://www.shopify.com/blog/17587420-how-one-couple-is-making-600-000-per-year-selling-digital-products",
+    "tag": "历史案例"
+  },
+  {
+    "source": "Shopify 官方",
+    "external_id": "shopify:camillette",
+    "title": "手工珠宝从兼职到独立品牌",
+    "category": "电商与数字商品",
+    "date": "2023-09-21",
+    "summary": "平台访谈分享手工珠宝经营者在保留工作收入时逐渐积累客户，再拓展品牌与零售合作；不代表所有手工产品可复制成功。",
+    "url": "https://www.shopify.com/blog/camillete-maker-business",
+    "tag": "平台案例"
+  },
+  {
+    "source": "Shopify 官方",
+    "external_id": "shopify:flyest",
+    "title": "垂直茶饮品牌：内容社群与电商",
+    "category": "电商与数字商品",
+    "date": "2024-02-15",
+    "summary": "平台案例讨论创业者一边工作一边经营茶饮品牌，以面向用户的内容和社区辅助产品推广；收益未独立验证。",
+    "url": "https://www.shopify.com/blog/flyest-smooth-transition-into-entrepreneurship",
+    "tag": "平台案例"
+  },
+  {
+    "source": "Shopify 官方",
+    "external_id": "shopify:craft-street",
+    "title": "设计海报品牌：零售客户与业务拓展",
+    "category": "电商与数字商品",
+    "date": "2015-12-28",
+    "summary": "历史访谈涉及设计海报产品、零售合作和主动获客如何支持品牌从兼职发展为主业；旧案例仅用于理解商业模式。",
+    "url": "https://www.shopify.com/au/blog/71312325-how-cold-emailing-helped-craft-street-design-go-from-side-hustle-to-full-time-business",
+    "tag": "历史案例"
+  },
+  {
+    "source": "Stripe 官方",
+    "external_id": "stripe:huntr",
+    "title": "求职工具：个人订阅与机构客户组合",
+    "category": "软件开发",
+    "date": null,
+    "summary": "支付服务商客户案例介绍 Huntr 从求职管理工具发展到个人订阅和机构收费。属于供应商宣传案例，团队经营结果不能视为个人副业的普遍收益。",
+    "url": "https://stripe.com/customers/huntr",
+    "tag": "平台案例"
+  },
+  {
+    "source": "少数派",
+    "external_id": "sspai:95730",
+    "title": "独立开发者专访：从付费栏目到免费内容",
+    "category": "内容创作",
+    "date": "2025-01-20",
+    "summary": "「有趣产品咖啡馆」主理人回顾了访谈栏目的收费与开放过程。读者可以据此区分订阅、读者规模以及开发者打赏。",
+    "url": "https://sspai.com/post/95730",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "栏目主理人运营小丸子",
+      "finding": "主理人披露早期订阅标价每年 99 元，第 35 位开发者专访后逐步免费；近三年项目收入合计 1,164 元，并提及后续有红包鼓励。",
+      "caveat": "原文未拆分订阅款和红包。不能用 1,164 除以 99 推算购买人数，新开的知识星球也应单独计算。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "少数派",
+    "external_id": "sspai:60059",
+    "title": "线上剧本杀：买下剧本后，留存仍然困难",
+    "category": "电商与数字商品",
+    "date": null,
+    "summary": "桔本熊和本格派的团队梳理了剧本供给、玩家习惯与留存的关系，以及后来如何缩减固定支出。",
+    "url": "https://sspai.com/post/60059",
+    "tag": "失败复盘",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "项目创办人复盘",
+      "finding": "团队原先采购剧本，后来开放已有内容、停止继续采购，让作者自行定价和上架，并缩减服务器支出。",
+      "caveat": "融资、访问人数和可定价上架均未说明多少玩家付款。这里保留的是履约成本和留存教训。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "少数派",
+    "external_id": "sspai:74165",
+    "title": "内容团队的收入结构：专栏、会员与自营周边",
+    "category": "内容创作",
+    "date": "2022-07-08",
+    "summary": "少数派团队回顾了同时经营付费内容、会员与实体周边的经历，可以比较不同收入来源各自要承担的成本。",
+    "url": "https://sspai.com/post/74165",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "customer_reported",
+      "attribution": "少数派运营团队自述",
+      "finding": "文中回顾当期收入构成，付费栏目约占一成、会员约占 15%、周边电商约占 35%。栏目要与创作者分成，周边另有制造和渠道成本。",
+      "caveat": "比例以整个平台的收入为分母，无法据此估计单个作者稿酬、今天的收入结构或净利润。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "Plausible 官方",
+    "external_id": "plausible:startup-marketing",
+    "title": "Plausible：把访问量、试用与订阅收入放在一起看",
+    "category": "软件开发",
+    "date": "2020-07-31",
+    "summary": "隐私分析产品团队记录了早期如何靠内容获取付费订阅，逐个日期披露订户数量及月度经常性收入。",
+    "url": "https://plausible.io/blog/startup-marketing",
+    "tag": "历史案例",
+    "evidence": {
+      "payment": "customer_reported",
+      "attribution": "Plausible 联合创始人 Marko Saric",
+      "finding": "团队称截至 2020 年 7 月 30 日有 427 位付费订户，月度经常性收入为 2,750 美元；获客期间也记录了访问与试用增长。",
+      "caveat": "月度经常性收入是订阅口径。原文没有这段期间的净利润或逐笔订单；历史增长速度不宜直接套用。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "itch.io 开发日志",
+    "external_id": "itch:stromgard-postmortem",
+    "title": "桌游众筹达标后，运费和印刷费还剩多少利润",
+    "category": "电商与数字商品",
+    "date": "2019-11-25",
+    "summary": "The Wyrd of Stromgard 的创作者披露从众筹、印刷到寄送的账目，可以对照公开筹款金额与履约后的结余。",
+    "url": "https://lostdutchman.itch.io/the-wyrd-of-stromgard/devlog/109432/postmortem",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "crowdfunding",
+      "attribution": "Lost Dutchman 创作者复盘及 Kickstarter 项目页",
+      "finding": "Kickstarter 页面记录 204 位支持者合计认缴 6,291 美元。创作者称扣除平台、制作、宣传和寄送费用后，众筹阶段约剩 75 美元。",
+      "caveat": "平台页可核对认缴规模。成本和结余来自团队自述，后来在其他渠道卖出的收入属于另一个期间。",
+      "checked_on": "2026-12-02",
+      "supporting_url": "https://www.kickstarter.com/projects/lostdutchman/the-wyrd-of-stromgard",
+      "supporting_fact": "项目页列出 204 位支持者及 6,291 美元认缴金额；没有列出团队成本。"
+    }
+  },
+  {
+    "source": "创办人通讯",
+    "external_id": "substack:project-echo-autopsy",
+    "title": "Project Echo：有注册和曝光，项目仍零收入",
+    "category": "软件开发",
+    "date": "2026-11-13",
+    "summary": "创办人回顾产品从首个代码提交到第 175 天的获客尝试，列出了注册、活跃、支出与收入。",
+    "url": "https://justinbutlion.substack.com/p/the-autopsy-of-a-failed-saas",
+    "tag": "失败复盘",
+    "evidence": {
+      "payment": "no_sales_reported",
+      "attribution": "创办人 Justin Butlion",
+      "finding": "作者在复盘日称注册不足 40 人、无活跃用户、收入为零，开发和营销的直接费用已超过 1,000 美元。",
+      "caveat": "原文记录的是截至复盘日的结果；支出未计创办人的全部工时，不能外推之后的经营情况。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1226846",
+    "title": "周末配送：七小时的收入、扣费与等餐时间",
+    "category": "本地与实体服务",
+    "date": "2026-07-13",
+    "summary": "一位新骑手记录同一天分两个时段接单的经过，可以看到保险扣款、商家出餐和多单配送怎样影响实际报酬。",
+    "url": "https://v2ex.com/t/1226846",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "platform_payout",
+      "attribution": "配送参与者当日记录",
+      "finding": "作者记下两个出车时段合计 7 小时，收入接近 80 元，另列 2.5 元保险及饮水费用。",
+      "caveat": "样本只有一个周六。车辆、折旧及其他长期支出未完整记录，无法代表稳定净时薪。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1231498",
+    "title": "内容拆分工具：从广泛订阅转向小客群按次付费",
+    "category": "内容创作",
+    "date": "2026-08-02",
+    "summary": "开发者为多平台内容运营者生成短文案，复盘目标客群变化、付费方式与获取用户的渠道。",
+    "url": "https://www.v2ex.com/t/1231498",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "customer_reported",
+      "attribution": "开发者 ybkjcxy 自述",
+      "finding": "作者称收窄客群并改为按次收费后，月流水约为 4,000 至 5,000，主要支出为模型调用和服务器。",
+      "caveat": "金额属于发帖人的流水口径。原文没有可独立核对的支付账单、获客成本或净利润。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1210990",
+    "title": "五一摆摊：连续更新营业额和回头客",
+    "category": "本地与实体服务",
+    "date": "2026-05-07",
+    "summary": "摊主连发两次记录，公开了部分支付渠道、回头客观察以及假期首周的累计营业额。两篇记录可以按日期对照。",
+    "url": "https://v2ex.com/t/1210990",
+    "tag": "经营复盘",
+    "evidence": {
+      "payment": "customer_reported",
+      "attribution": "同一摊主的两次经营记录",
+      "finding": "摊主称 5 月 1 至 7 日累计营业额 1,015 元。前一篇提到有顾客连续三天购买，尚未回本。",
+      "caveat": "两帖是同一经营者的连续记录。进货、摊位和损耗成本未完整列出，累计营业额无法换算净利润。",
+      "checked_on": "2026-12-02",
+      "supporting_url": "https://v2ex.com/t/1210293",
+      "supporting_fact": "首篇记录了较早的累计营业额 662 元和回头客，两次累计数有重叠，不能相加。"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1213508",
+    "title": "小说推广拉新：有佣金报价，自测仍未归因",
+    "category": "内容创作",
+    "date": "2026-05-18",
+    "summary": "发帖人尝试通过小红书向听书应用引流，记录了平台报价与自己的归因测试之间的落差，也涉及短剧推广常见的结算问题。",
+    "url": "https://v2ex.com/t/1213508",
+    "tag": "MVP验证",
+    "evidence": {
+      "payment": "not_established",
+      "attribution": "推广尝试者自述",
+      "finding": "作者提到每次拉新的报价为 5 至 10 元，并用自己的手机号测试听书关键词；作者称这次未成功。",
+      "caveat": "这是发帖人转述的报价和一次自测。原文未提供有效新客、平台结算单或当前结算规则。",
+      "checked_on": "2026-12-02"
+    }
+  },
+  {
+    "source": "V2EX",
+    "external_id": "v2ex:1187080",
+    "title": "小家电分销：供应商转型后，配件生意为何也停了",
+    "category": "电商与数字商品",
+    "date": "2026-01-20",
+    "summary": "经营者回顾淘宝分销整机、改卖耗材再到停业的历程，说明货源停止、新客减少和库存耗尽如何依次影响现金流。",
+    "url": "https://v2ex.com/t/1187080",
+    "tag": "失败复盘",
+    "evidence": {
+      "payment": "platform_payout",
+      "attribution": "小家电分销经营者自述",
+      "finding": "作者称买家确认收货后平台结算差价，整机阶段月收入约 3,000 至 4,000 元，转做配件后约 1,500 至 2,000 元，约在 2022 年停止。",
+      "caveat": "这些数字是不同经营阶段的自述，未交代税费、工时和退款，不能视作当前渠道利润。",
+      "checked_on": "2026-12-02"
+    }
+  }
+]
